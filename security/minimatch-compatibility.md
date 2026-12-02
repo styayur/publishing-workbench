@@ -20,6 +20,7 @@ optimization-level-2 preprocessing. Run it from the package directory after a
 frozen-lockfile install. The checked lockfile is the installed-version authority.
 
 References:
+
 - https://github.com/advisories/GHSA-g3hv-75wg-m249
 - https://github.com/advisories/GHSA-cf2h-pxjq-68xw
 - https://github.com/advisories/GHSA-c859-jr93-m5j4
