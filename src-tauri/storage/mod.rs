@@ -204,6 +204,8 @@ impl Store {
         let tx = db.transaction().map_err(db_error)?;
         tx.execute("INSERT INTO publish_jobs VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(job_id) DO UPDATE SET operation=excluded.operation,status=excluded.status,completed_at=excluded.completed_at,job_json=excluded.job_json",params![job.job_id,job.article_id,job.target_id,job.extension_id,job.operation,job.status,job.started_at,job.completed_at,encode(job)?]).map_err(db_error)?;
         for (i, step) in job.steps.iter().enumerate() {
+            let i = i64::try_from(i)
+                .map_err(|_| Error::new("storage", "步骤序号超出 SQLite 整数范围"))?;
             tx.execute("INSERT INTO publish_steps VALUES (?1,?2,?3,?4,?5) ON CONFLICT(job_id,sequence) DO UPDATE SET status=excluded.status,detail=excluded.detail",params![job.job_id,i,step.name,step.status,step.detail]).map_err(db_error)?;
         }
         tx.commit().map_err(db_error)
