@@ -114,7 +114,7 @@ fn metadata(body: &str) -> Option<Value> {
 fn draft(path: &str, body: &str) -> Result<()> {
     let file = path
         .strip_prefix("drafts/posts/")
-        .and_then(|p| p.strip_suffix(".md"))
+        .and_then(|p| p.strip_suffix(".md").or_else(|| p.strip_suffix(".mdx")))
         .ok_or("draft_only")?;
     let v = metadata(body).ok_or("invalid_schema")?;
     if body.len() > 524288
@@ -151,6 +151,34 @@ fn draft(path: &str, body: &str) -> Result<()> {
     }
     Ok(())
 }
+// Preserve every byte outside one existing top-level description line.
+fn mdx_description(path: &str, before: &str, after: &str) -> Result<()> {
+    if !path.ends_with(".mdx") {
+        return Ok(());
+    }
+    draft(path, before)?;
+    let old = metadata(before).ok_or("invalid_schema")?;
+    let new = metadata(after).ok_or("invalid_schema")?;
+    let expected = format!("description: {}", new["description"]);
+    let mut lines = before.split_inclusive('\n');
+    let mut offset = lines.next().ok_or("invalid_schema")?.len();
+    for line in lines {
+        let raw = line.trim_end_matches(['\r', '\n']);
+        if raw == "---" {
+            break;
+        }
+        if raw.starts_with("description: ") && old["description"] != new["description"] {
+            let mut candidate = before.to_owned();
+            candidate.replace_range(offset..offset + raw.len(), &expected);
+            if candidate == after {
+                return Ok(());
+            }
+        }
+        offset += line.len();
+    }
+    Err("mdx_description_only")
+}
+
 fn resolves(from: &str, href: &str, to: &str) -> bool {
     let Ok(base) = url::Url::parse("https://local.invalid/") else {
         return false;
@@ -192,6 +220,13 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
             }
         });
         for old in &missing {
+            if old.scope == scope && !old.article_id.is_empty() {
+                db.execute(
+                    "INSERT OR IGNORE INTO prior_assets VALUES(?,?,?,?,?)",
+                    params![source, scope, old.article_id, old.path, old.version],
+                )
+                .check()?;
+            }
             db.execute("DELETE FROM assets WHERE id=?", [&old.asset_id])
                 .check()?;
             db.execute("DELETE FROM search WHERE id=?", [&old.asset_id])
@@ -293,6 +328,10 @@ pub fn run(tool: &str, input: Value, operator: bool) -> Result<Value> {
     let (cfg, path) = config()?;
     dispatch(&cfg, &path, tool, input, operator)
 }
+fn authorized(db: &Connection, id: &str, digest: &str) -> Result<bool> {
+    db.query_row("SELECT EXISTS(SELECT 1 FROM draft_grants WHERE plan_id=? AND digest=? AND unixepoch() BETWEEN issued AND expires)",params![id,digest],|r| r.get(0)).check()
+}
+
 fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -> Result<Value> {
     let fields = protocol::fields(tool, operator).ok_or("denied")?;
     let args = input.as_object().ok_or("invalid_arguments")?;
@@ -313,6 +352,8 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
         "CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY,source TEXT,meta TEXT,body TEXT);
  CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(id UNINDEXED,body,tokenize='trigram');
  CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY,state TEXT,plan TEXT);
+ CREATE TABLE IF NOT EXISTS prior_assets(source TEXT,scope TEXT,article TEXT,path TEXT,version TEXT,PRIMARY KEY(source,scope,article,path,version));
+ CREATE TABLE IF NOT EXISTS identity_changes(asset TEXT,version TEXT,previous TEXT,article TEXT,at INTEGER);
  CREATE TABLE IF NOT EXISTS draft_grants(plan_id TEXT PRIMARY KEY,digest TEXT,issued INTEGER,expires INTEGER);
  CREATE TABLE IF NOT EXISTS plan_events(plan_id TEXT,state TEXT,at INTEGER);
  CREATE TRIGGER IF NOT EXISTS plan_transition AFTER UPDATE OF state ON plans WHEN NEW.state<>OLD.state
@@ -335,10 +376,74 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
         .map(|(id, path)| Ok((id, hash(path.to_str().ok_or("unsafe_root")?.as_bytes()))))
         .collect::<Result<BTreeMap<_, _>>>()?;
     let result = match tool {
+        "identity_choices" => {
+            let assets = index(&db, c)?;
+            let mut choices = Vec::new();
+            for a in assets {
+                if !choices
+                    .iter()
+                    .any(|item: &Value| item["article_id"] == a.article_id)
+                {
+                    choices.push(
+                        json!({"article_id":a.article_id,"source_id":a.source_id,"path":a.path}),
+                    );
+                }
+            }
+            for (source, scope) in &scopes {
+                let mut stmt=db.prepare("SELECT article,path FROM prior_assets WHERE source=? AND scope=? ORDER BY rowid DESC").check()?;
+                for item in stmt
+                    .query_map(params![source, scope], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })
+                    .check()?
+                {
+                    let (article, path) = item.check()?;
+                    if !choices.iter().any(|a| a["article_id"] == article) {
+                        choices.push(json!({"article_id":article,"source_id":source,"path":path,"missing":true}));
+                    }
+                }
+            }
+            json!(choices)
+        }
+        "link_article" => {
+            let mut assets = index(&db, c)?;
+            let article = get("article_id");
+            let known=assets.iter().any(|a|a.article_id==article) ||
+                db.query_row("SELECT EXISTS(SELECT 1 FROM prior_assets p JOIN json_each(?) s ON p.source=s.key AND p.scope=s.value WHERE p.article=?)",
+                params![serde_json::to_string(&scopes).check()?,article],|r|r.get::<_,bool>(0)).check()?;
+            if !known || uuid::Uuid::parse_str(article).is_err() {
+                return Err("denied");
+            }
+            let a = assets
+                .iter_mut()
+                .find(|a| {
+                    a.asset_id == get("asset_id")
+                        && a.version == get("version")
+                        && a.article_id == get("previous")
+                })
+                .ok_or("conflict")?;
+            db.execute(
+                "INSERT OR IGNORE INTO prior_assets VALUES(?,?,?,?,?)",
+                params![a.source_id, a.scope, a.article_id, a.path, a.version],
+            )
+            .check()?;
+            db.execute(
+                "INSERT INTO identity_changes VALUES(?,?,?,?,unixepoch())",
+                params![a.asset_id, a.version, a.article_id, article],
+            )
+            .check()?;
+            a.article_id = article.into();
+            db.execute(
+                "UPDATE assets SET meta=? WHERE id=?",
+                params![serde_json::to_string(a).check()?, a.asset_id],
+            )
+            .check()?;
+            json!(a)
+        }
         "discover_sources" => json!(c.sources.keys().collect::<Vec<_>>()),
         "list_connections" => json!(c.connections.keys().collect::<Vec<_>>()),
         "get_schema" => {
-            json!({"kind":"markdown","path":"drafts/posts/<slug>.md","status":"draft","required":["title","slug","date","status","description","tags"],"date":"YYYY-MM-DD","slug":"[a-z0-9-]{1,90}"})
+            json!({"mdx":"Existing drafts/posts/<slug>.mdx only. Replace just the description line with description: followed by one space and a JSON string. No publication.","kind":"markdown","path":"drafts/posts/<slug>.md","status":"draft","required":["title","slug","date","status","description","tags"],"date":"YYYY-MM-DD","slug":"[a-z0-9-]{1,90}"})
         }
         "review_queue" => json!(db
             .prepare("SELECT id,state,json_extract(plan,'$.path') FROM plans WHERE json_extract(plan,'$.source_id') IN (SELECT key FROM json_each(?) WHERE value=json_extract(plan,'$.scope')) ORDER BY rowid DESC LIMIT 100")
@@ -369,7 +474,7 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             }
             let digest = hash(raw.as_bytes());
             match tool {
-                "publication_source" if state == "completed" => {
+                "publication_source" if state == "completed" && rel.ends_with(".md") => {
                     let assets = index(&db, c)?;
                     let asset = assets
                         .iter()
@@ -426,7 +531,7 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                         db.execute("UPDATE plans SET state='conflict' WHERE id=?", [id]).check()?;
                         db.commit().check()?;
                         return Err("conflict");
-                    } else if !db.query_row("SELECT EXISTS(SELECT 1 FROM draft_grants WHERE plan_id=? AND digest=? AND unixepoch() BETWEEN issued AND expires)",params![id,digest],|r| r.get::<_,bool>(0)).check()? {
+                    } else if !authorized(&db, id, &digest)? {
                         db.execute("UPDATE plans SET state='expired' WHERE id=?", [id]).check()?;
                         db.commit().check()?;
                         return Err("approval_expired");
@@ -461,7 +566,7 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
         }
         "validate_publication" => {
             draft(get("path"), get("body"))?;
-            json!({"local_draft":true,"target_gate":"required"})
+            json!({"local_draft":true,"mdx_base_check":get("path").ends_with(".mdx"),"target_gate":"required"})
         }
         "propose_changes" => {
             let source = get("source_id");
@@ -487,6 +592,7 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             } else {
                 String::new()
             };
+            mdx_description(path,&before,body)?;
             let diff = similar::TextDiff::configure().timeout(std::time::Duration::from_millis(300))
                 .diff_lines(before.as_str(),body).unified_diff().context_radius(4).to_string();
             let id = Uuid::new_v4().to_string();

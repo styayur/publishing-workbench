@@ -49,7 +49,8 @@ pub(super) fn fields(name: &str, operator: bool) -> Option<&'static [&'static st
     if operator {
         match name {
             "publication_source" | "approve" | "cancel_job" => return Some(&["plan_id"]),
-            "review_queue" => return Some(&[]),
+            "link_article" => return Some(&["asset_id", "version", "previous", "article_id"]),
+            "identity_choices" | "review_queue" => return Some(&[]),
             _ => {}
         }
     }

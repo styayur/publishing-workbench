@@ -57,6 +57,28 @@ fn draft_lifecycle() {
     let copies = call("search_assets", json!({"query":"perception"}));
     assert_eq!(copies.as_array().unwrap().len(), 2);
     assert_ne!(copies[0]["article_id"], copies[1]["article_id"]);
+    fs::rename(a.join("moved.md"), a.join("changed.md")).unwrap();
+    fs::write(a.join("changed.md"), "Moved and edited").unwrap();
+    let changed = call("search_assets", json!({"query":"Moved and edited"}));
+    let item = &changed[0];
+    assert_ne!(item["article_id"], asset["article_id"]);
+    let selection = json!({"asset_id":item["asset_id"],"previous":item["article_id"],"version":item["version"],"article_id":asset["article_id"]});
+    assert_eq!(
+        call("link_article", selection.clone())["error"]["code"],
+        "denied"
+    );
+    let choices = publishing_workbench::agent::run("identity_choices", json!({}), true).unwrap();
+    assert!(choices
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["missing"] == true && c["article_id"] == asset["article_id"]));
+    let linked = publishing_workbench::agent::run("link_article", selection.clone(), true).unwrap();
+    assert_eq!(linked["article_id"], asset["article_id"]);
+    assert_eq!(
+        publishing_workbench::agent::run("link_article", selection, true),
+        Err("conflict")
+    );
     let path = "drafts/posts/demo.md";
     let body="---\nstatus: draft\ntitle: Demo\nslug: demo\ndate: 2026-01-01\ndescription: Example\ntags: []\n---\nCanary\n";
     let propose = |version: &str, text: &str| {
@@ -130,6 +152,29 @@ fn draft_lifecycle() {
         call("execute_plan", plans[1].clone())["error"]["code"],
         "conflict"
     );
+    let mdx = "drafts/posts/example.mdx";
+    let original = body
+        .replace("slug: demo", "slug: example")
+        .replace("Canary", "<Card />\n\n~~~\n{code}\n~~~")
+        .replace('\n', "\r\n");
+    let edit = original.replace("description: Example", "description: \"Edited\"");
+    let change = |text: &str, version: &str| {
+        call(
+            "propose_changes",
+            json!({"source_id":"a","path":mdx,"body":text,"version":version}),
+        )
+    };
+    assert!(change(&edit, "new").get("error").is_some());
+    fs::write(a.join(mdx), &original).unwrap();
+    let base_hash = publishing_workbench::storage::hash(original.as_bytes());
+    assert_eq!(
+        change(&edit.replace("Card", "Other"), &base_hash)["error"]["code"],
+        "mdx_description_only"
+    );
+    let approved = json!({"plan_id":change(&edit,&base_hash)["plan_id"]});
+    approve(approved.clone());
+    assert_eq!(call("execute_plan", approved)["state"], "completed");
+    assert_eq!(fs::read_to_string(a.join(mdx)).unwrap(), edit);
     for tool in ["delete", "publish"] {
         assert_eq!(call(tool, json!({}))["error"]["code"], "denied");
     }

@@ -1,6 +1,6 @@
 # Publishing Workbench
 
-[Autogenesis candidate](docs/release-v0.3.0.md) · [MCP setup, operator review and migration](docs/autogenesis.md)
+[Confluence development guide](docs/confluence.md) · [Autogenesis candidate](docs/release-v0.3.0.md) · [MCP setup, operator review and migration](docs/autogenesis.md)
 
 A local-first desktop workbench for editing Markdown/MDX and publishing through configured CMS or Git content adapters.
 

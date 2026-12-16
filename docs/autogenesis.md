@@ -1,5 +1,7 @@
 # Autogenesis · ADR 003
 
+This document describes v0.3.0. See [Confluence](confluence.md) for current desktop-only approvals, search options and publication.
+
 ## Decision
 
 Use one Rust domain module and two local SQLite journals. Tauri owns desktop credentials and the v0.2 Reliable Publishing journal. A separate process runs the same draft service over stdio or CLI. A dedicated index avoids opening the desktop's exclusive lock from another process. Files remain authoritative. MCP cannot dispatch a publisher or approve a plan. Human review authorizes exactly one immutable snapshot.
