@@ -1,3 +1,4 @@
+pub mod agent;
 pub mod content;
 pub mod core;
 #[cfg(feature = "desktop")]

@@ -13,12 +13,13 @@ import { Preview } from './preview/Preview';
 import { Publish } from './publishing/Publish';
 import { Extensions } from './extensions/Extensions';
 import { Settings } from './settings/Settings';
+import {AgentReview} from './AgentReview';
 const pages = [
   'Editor',
   'Preview',
   'Publish',
   'Extensions',
-  'Settings',
+  'Settings', 'Agent',
 ] as const;
 type Page = (typeof pages)[number];
 export default function App() {
@@ -270,7 +271,8 @@ export default function App() {
                   }}
                 />
               )}
-              {page === 'Settings' && (
+              {page === 'Agent' && <AgentReview />}
+{page === 'Settings' && (
                 <Settings
                   directory={directory}
                   onChange={(d) => {
@@ -291,3 +293,4 @@ export default function App() {
     </div>
   );
 }
+

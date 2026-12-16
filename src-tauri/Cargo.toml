@@ -1,6 +1,7 @@
 [package]
+default-run = "publishing-workbench"
 name = "publishing-workbench"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
 description = "Local CMS-agnostic publishing workbench"
 license = "AGPL-3.0-only"
@@ -43,11 +44,17 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 base64 = "0.22"
 fs2 = "0.4"
+rmcp = { version = "3.15", features = ["client", "transport-io", "transport-child-process"] }
+serde_yaml_ng = "0.10.0"
 
+tempfile = "3"
 [dev-dependencies]
 wiremock = "0.6"
-tempfile = "3"
 
 # GTK3-compatible RUSTSEC-2024-0429 backport; see security/glib-backport.md.
 [patch.crates-io]
 glib = { path = "../vendor/glib" }
+
+[[bin]]
+name = "workbench-agent"
+path = "agent/main.rs"
