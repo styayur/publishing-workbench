@@ -162,6 +162,13 @@ pub struct Connector {
     program: PathBuf,
     args: Vec<String>,
     allow: Vec<String>,
+    sanity: Option<Sanity>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Sanity {
+    project_id: String,
+    dataset: String,
 }
 pub async fn external(input: Value) -> super::Result<Value> {
     let (cfg, _) = config()?;
@@ -179,7 +186,10 @@ pub async fn external(input: Value) -> super::Result<Value> {
         let tools = client.list_all_tools().await.map_err(|_| "disconnected")?;
         let allowed = tools
             .iter()
-            .filter(|t| conn.allow.iter().any(|k| k == &t.name))
+            .filter(|t| {
+                conn.allow.iter().any(|k| k == &t.name)
+                    && (conn.sanity.is_none() || t.name == "get_schema")
+            })
             .map(|t| format!("{ns}.{}", t.name))
             .collect::<Vec<_>>();
         let Some(key) = input["tool"].as_str() else {
@@ -189,10 +199,19 @@ pub async fn external(input: Value) -> super::Result<Value> {
             return Err("denied");
         }
         let name = key[ns.len() + 1..].to_owned();
-        let args = input["arguments"]
+        let mut args = input["arguments"]
             .as_object()
             .cloned()
             .ok_or("invalid_arguments")?;
+        if let Some(scope) = &conn.sanity {
+            if !args.is_empty() {
+                return Err("denied");
+            }
+            args.insert(
+                "resource".into(),
+                json!({"projectId":scope.project_id,"dataset":scope.dataset}),
+            );
+        }
         let response = client
             .call_tool(CallToolRequestParams::new(name).with_arguments(args))
             .await

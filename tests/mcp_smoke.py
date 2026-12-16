@@ -56,7 +56,48 @@ def exercise(exe, base):
         print(hello["protocolVersion"], len(tools), "tools, read, policy, prompt and denials passed")
 
 
+def mock_sanity():
+    for line in sys.stdin:
+        msg = json.loads(line)
+        if "id" not in msg:
+            continue
+        if msg["method"] == "initialize":
+            result = dict(protocolVersion="2025-11-25", capabilities={"tools": {}},
+                          serverInfo=dict(name="synthetic", version="1"))
+        elif msg["method"] == "tools/list":
+            result = dict(tools=[dict(name=name, inputSchema={"type": "object"})
+                                 for name in ("get_schema", "publish_documents")])
+        else:
+            assert msg["method"] == "tools/call"
+            assert msg["params"]["name"] == "get_schema"
+            assert msg["params"]["arguments"] == {"resource": {"projectId": "fixture", "dataset": "test"}}
+            result = dict(content=[dict(type="text", text="untrusted schema")])
+        print(json.dumps(dict(jsonrpc="2.0", id=msg["id"], result=result)), flush=True)
+
+
+def connector(exe, base):
+    config = base / "client.json"
+    client = dict(program=sys.executable, args=["-I", str(Path(__file__).resolve()), "--mock"],
+                  allow=["get_schema", "publish_documents"],
+                  sanity=dict(projectId="fixture", dataset="test"))
+    config.write_text(json.dumps(dict(sources={}, connections=dict(sanity=client))), encoding="utf8")
+
+    def external(**args):
+        return json.loads(subprocess.check_output(
+            [exe, "external", json.dumps(dict(namespace="sanity", **args))],
+            env=dict(os.environ, WORKBENCH_AGENT=str(config)), text=True))
+
+    assert external() == ["sanity.get_schema"]
+    result = external(tool="sanity.get_schema", arguments={})
+    assert result["untrusted_result"]["content"][0]["text"] == "untrusted schema"
+    print("Sanity scope injection and tool filtering passed against a protocol fixture")
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--mock":
+        mock_sanity()
+        sys.exit(0)
     with tempfile.TemporaryDirectory() as directory:
         exercise(sys.argv[1], Path(directory))
 
+        connector(sys.argv[1], Path(directory))

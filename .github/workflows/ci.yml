@@ -24,10 +24,16 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: cargo build --locked --manifest-path src-tauri/Cargo.toml --bin workbench-agent
       - run: python tests/mcp_smoke.py src-tauri/target/debug/workbench-agent.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: workbench-agent-protocol-test
+          path: src-tauri/target/debug/workbench-agent.exe
+          if-no-files-found: error
       - run: npm test
       - run: npm run lint
       - run: npm run build
       - run: npm run tauri -- build
+      - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml --bin workbench-agent
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # originally v4, v4.6.2
         with:
           name: publishing-workbench-windows
