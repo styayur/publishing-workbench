@@ -28,11 +28,35 @@ fn draft_lifecycle() {
     let approve = |args| publishing_workbench::agent::run("approve", args, true).unwrap();
     let hits = call("search_assets", json!({"query":"shared"}));
     assert_eq!(hits.as_array().unwrap().len(), 2);
-    let asset = &hits[0];
+    let asset = hits
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["source_id"] == "a")
+        .unwrap();
     assert_eq!(asset["source_id"], "a");
     fs::rename(a.join("x.md"), a.join("moved.md")).unwrap();
     let data = call("read_asset", json!({"asset_id":asset["asset_id"]}));
     assert_eq!(data["asset"]["path"], "moved.md");
+    assert_eq!(data["asset"]["article_id"], asset["article_id"]);
+    fs::write(
+        a.join("moved.md"),
+        "---\ntags: [test]\n---\n身体 perception",
+    )
+    .unwrap();
+    let hits = call(
+        "search_assets",
+        json!({"query":"身体","limit":"1","tag":"test","kind":"markdown","source_id":"a"}),
+    );
+    assert_eq!(hits[0]["article_id"], asset["article_id"]);
+    assert_eq!(
+        call("search_assets", json!({"query":"perception","offset":"1"})),
+        json!([])
+    );
+    fs::copy(a.join("moved.md"), a.join("copy.md")).unwrap();
+    let copies = call("search_assets", json!({"query":"perception"}));
+    assert_eq!(copies.as_array().unwrap().len(), 2);
+    assert_ne!(copies[0]["article_id"], copies[1]["article_id"]);
     let path = "drafts/posts/demo.md";
     let body="---\nstatus: draft\ntitle: Demo\nslug: demo\ndate: 2026-01-01\ndescription: Example\ntags: []\n---\nCanary\n";
     let propose = |version: &str, text: &str| {
@@ -65,6 +89,27 @@ fn draft_lifecycle() {
     let reviewed =
         publishing_workbench::agent::run("publication_source", id.clone(), true).unwrap();
     assert_eq!(reviewed["content"]["body"], "Canary\n");
+    db.execute(
+        "UPDATE plans SET state='writing' WHERE id=?",
+        [id["plan_id"].as_str().unwrap()],
+    )
+    .unwrap();
+    assert_eq!(call("resume_job", id.clone())["state"], "completed");
+    fs::write(&cfg, json!({"sources":{"b":b}}).to_string()).unwrap();
+    assert_eq!(call("inspect_plan", id.clone())["error"]["code"], "denied");
+    assert_eq!(
+        call("read_asset", json!({"asset_id":asset["asset_id"]}))["error"]["code"],
+        "not_found"
+    );
+    assert_eq!(
+        publishing_workbench::agent::run("review_queue", json!({}), true).unwrap(),
+        json!([])
+    );
+    fs::write(&cfg, json!({"sources":{"a":a,"b":b}}).to_string()).unwrap();
+    assert_eq!(
+        publishing_workbench::agent::run("review_queue", json!({}), true).unwrap()[0]["path"],
+        path
+    );
     let version = publishing_workbench::storage::hash(body.as_bytes());
     let stale = json!({"plan_id":propose(&version,&format!("{body}expired"))["plan_id"]});
     approve(stale.clone());

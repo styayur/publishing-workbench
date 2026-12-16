@@ -160,13 +160,45 @@ try:
         print('Native smoke passed: release startup, real IPC, content persistence, Rust HTML preview, schema config, HEAD connection, REST draft request, create → update mapping, SQLite journal, no credential fields on disk')
         page.get_by_role('button', name='Agent', exact=True).click()
         page.get_by_text('刷新任务与资产').click()
-        page.get_by_text('pending · '+plan['plan_id']).click()
+        page.get_by_text('pending · drafts/posts/native.md').click()
         expect(page.locator('pre')).to_contain_text('+NATIVE_DRAFT_TEST')
         page.get_by_text('批准此草稿').click()
-        expect(page.get_by_text('approved · '+plan['plan_id'])).to_be_visible()
+        expect(page.get_by_text('approved · drafts/posts/native.md')).to_be_visible()
         assert agent('execute_plan', plan_id=plan['plan_id'])['state']=='completed'
         assert 'NATIVE_DRAFT_TEST' in (garden/'content/drafts/posts/native.md').read_text()
         print('Agent desktop diff, approval and CLI execution passed')
+        target=PROFILE_DIR/'isolated-publication'
+        target.mkdir()
+        subprocess.run(['git','init','--quiet'],cwd=target,check=True)
+        (target/'.keep').touch()
+        subprocess.run(['git','add','.keep'],cwd=target,check=True)
+        subprocess.run(['git','-c','user.name=Fixture','-c','user.email=test@example.invalid',
+                        'commit','-qm','baseline'],cwd=target,check=True)
+        page.evaluate("config=>window.__TAURI_INTERNALS__.invoke('save_config',{id:'git-content',config,clearSecrets:[]})",
+                      {'repository_path':str(target),'profile':'Digital Garden Engine','auto_commit':'false','auto_push':'false'})
+        page.get_by_text('刷新任务与资产').click()
+        page.get_by_text('completed · drafts/posts/native.md').click()
+        page.get_by_text('核对出版稿与任务状态').click()
+        authorize=page.get_by_text('授权将此版本写入本地发布目录')
+        expect(authorize).to_be_visible(timeout=15000)
+        published=target/'content/published/posts/native.md'
+        assert not published.exists()
+        denied=page.evaluate("""async planId=>{
+          try {await window.__TAURI_INTERNALS__.invoke('garden_publication',{planId,confirmation:'invalid',issued:0})}
+          catch(e){return e.code}
+        }""",plan['plan_id'])
+        assert denied=='conflict' and not published.exists()
+        authorize.click()
+        expect(page.get_by_text('出版任务 · success')).to_be_visible(timeout=20000)
+        assert 'NATIVE_DRAFT_TEST' in published.read_text(encoding='utf8')
+        page.get_by_text('核对出版稿与任务状态').click()
+        expect(page.get_by_text('出版凭证')).to_be_visible()
+        with sqlite3.connect(PROFILE) as db:
+            job=json.loads(db.execute('SELECT job_json FROM publish_jobs WHERE job_id=?',
+                                      [plan['plan_id']]).fetchone()[0])
+            assert job['status']=='success' and job['receipt']
+        assert not errors,errors
+        print('Separate desktop publication, invalid grant denial and linked Git receipt passed')
         browser.close()
 finally:
     process.terminate()
