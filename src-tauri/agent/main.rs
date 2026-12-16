@@ -16,7 +16,7 @@ async fn main() {
     let result = if tool == "external" {
         protocol::external(input).await
     } else {
-        run(&tool, input, true)
+        run(&tool, input, false)
     };
     match result {
         Ok(value) => println!("{value}"),

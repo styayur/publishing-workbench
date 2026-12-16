@@ -29,6 +29,10 @@ pub struct Config {
 }
 #[derive(Serialize, Deserialize, Clone)]
 struct Asset {
+    #[serde(default)]
+    article_id: String,
+    #[serde(default)]
+    scope: String,
     asset_id: String,
     source_id: String,
     path: String,
@@ -147,8 +151,8 @@ fn draft(path: &str, body: &str) -> Result<()> {
 }
 fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
     let mut all = Vec::new();
-    let links = regex::Regex::new(r"(!?)\[[^\]]*\]\(([^)\s]+)").check()?;
     for (source, root) in &c.sources {
+        let scope = hash(root.to_str().ok_or("unsafe_root")?.as_bytes());
         let mut files = BTreeMap::new();
         scan(root, root, &mut files)?;
         let mut prev = db
@@ -160,7 +164,7 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
             .collect::<Result<Vec<_>>>()?;
         let mut missing = Vec::new();
         prev.retain(|a| {
-            if files.contains_key(&a.path) {
+            if (a.scope.is_empty() || a.scope == scope) && files.contains_key(&a.path) {
                 true
             } else {
                 missing.push(a.clone());
@@ -181,11 +185,13 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
         for (path, body) in files {
             let version = hash(body.as_bytes());
             let old = prev.iter().find(|a| a.path == path);
-            if let Some(a) = old.filter(|a| a.version == version) {
+            if let Some(a) = old.filter(|a| a.version == version && !a.article_id.is_empty()) {
                 all.push(a.clone());
                 continue;
             }
-            let mut matches = missing.iter().filter(|a| a.version == version);
+            let mut matches = missing
+                .iter()
+                .filter(|a| a.scope == scope && a.version == version);
             let moved = matches
                 .next()
                 .filter(|_| matches.next().is_none() && counts[&version] == 1);
@@ -195,6 +201,12 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
             let v = metadata(&body).ok_or("invalid_schema")?;
             let mut a = Asset {
+                article_id: old
+                    .or(moved)
+                    .filter(|a| !a.article_id.is_empty())
+                    .map(|a| a.article_id.clone())
+                    .unwrap_or_else(|| Uuid::new_v4().to_string()),
+                scope: scope.clone(),
                 asset_id: id.clone(),
                 source_id: source.clone(),
                 kind: if path.ends_with(".mdx") {
@@ -210,11 +222,14 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
                 media: vec![],
                 references: vec![],
             };
-            for m in links.captures_iter(&body) {
-                if &m[1] == "!" {
-                    a.media.push(m[2].into())
-                } else {
-                    a.references.push(m[2].into())
+            use pulldown_cmark::{Event, Parser, Tag};
+            for event in Parser::new(&body) {
+                match event {
+                    Event::Start(Tag::Link { dest_url, .. }) => {
+                        a.references.push(dest_url.to_string())
+                    }
+                    Event::Start(Tag::Image { dest_url, .. }) => a.media.push(dest_url.to_string()),
+                    _ => {}
                 }
             }
             db.execute(
@@ -268,7 +283,11 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY,source TEXT,meta TEXT,body TEXT);
  CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(id UNINDEXED,body,tokenize='trigram');
- CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY,state TEXT,plan TEXT);",
+ CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY,state TEXT,plan TEXT);
+ CREATE TABLE IF NOT EXISTS draft_grants(plan_id TEXT PRIMARY KEY,digest TEXT,issued INTEGER,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS plan_events(plan_id TEXT,state TEXT,at INTEGER);
+ CREATE TRIGGER IF NOT EXISTS plan_transition AFTER UPDATE OF state ON plans WHEN NEW.state<>OLD.state
+ BEGIN INSERT INTO plan_events VALUES(NEW.id,NEW.state,unixepoch()); END;",
     )
     .check()?;
     let get = |k: &str| input[k].as_str().unwrap_or("");
@@ -288,15 +307,15 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             json!({"kind":"markdown","path":"drafts/posts/<slug>.md","status":"draft","required":["title","slug","date","status","description","tags"],"date":"YYYY-MM-DD","slug":"[a-z0-9-]{1,90}"})
         }
         "review_queue" => json!(db
-            .prepare("SELECT id,state FROM plans ORDER BY rowid DESC LIMIT 100")
+            .prepare("SELECT id,state FROM plans WHERE json_extract(plan,'$.source_id') IN (SELECT key FROM json_each(?)) ORDER BY rowid DESC LIMIT 100")
             .check()?
-            .query_map([], |r| Ok(
+            .query_map([serde_json::to_string(&c.sources).check()?], |r| Ok(
                 json!({"plan_id":r.get::<_,String>(0)?,"state":r.get::<_,String>(1)?})
             ))
             .check()?
             .collect::<rusqlite::Result<Vec<_>>>()
             .check()?),
-        "inspect_plan" | "get_job_status" | "approve" | "cancel_job" | "execute_plan"
+        "publication_source" | "inspect_plan" | "get_job_status" | "approve" | "cancel_job" | "execute_plan"
         | "resume_job" => {
             let (mut state, raw) = plan()?;
             let p: Value = serde_json::from_str(&raw).check()?;
@@ -310,8 +329,32 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             let rel = p["path"].as_str().ok_or("invalid_schema")?;
             let body = p["after"].as_str().ok_or("invalid_schema")?;
             draft(rel, body)?;
+            if p["receipt"] != hash(body.as_bytes()) {return Err("conflict");}
+            let digest=hash(raw.as_bytes());
             match tool {
-                "approve" if state == "pending" => state = "approved".into(),
+                "publication_source" if state=="completed" => {
+                    let assets=index(&db,c)?;
+                    let asset=assets.iter().find(|a| p["source_id"]==a.source_id && a.path==rel && p["receipt"]==a.version).ok_or("conflict")?;
+                    let v=metadata(body).ok_or("invalid_schema")?;
+                    let normalized=body.replace("\r\n","\n");
+                    let content=crate::content::Content {
+                      article_id:asset.article_id.clone(),
+                      title:v["title"].as_str().unwrap_or_default().into(),
+                      slug:v["slug"].as_str().unwrap_or_default().into(),
+                      summary:v["description"].as_str().unwrap_or_default().into(),
+                      tags:serde_json::from_value(v["tags"].clone()).check()?,
+                      metadata:v.as_object().ok_or("invalid_schema")?.clone(),
+                      body:normalized[4..].split_once("\n---\n").ok_or("invalid_schema")?.1.into(),
+                      ..Default::default()
+                    };
+                    content.validate().map_err(|_|"invalid_schema")?;
+                    db.commit().check()?;
+                    return Ok(json!({"content":content,"revision":p["receipt"],"scope":p["scope"]}));
+                }
+                "approve" if state == "pending" => {
+                    db.execute("INSERT INTO draft_grants VALUES(?,?,unixepoch(),unixepoch()+900)",params![id,digest]).check()?;
+                    state = "approved".into()
+                },
                 "cancel_job" if state == "pending" || state == "approved" => {
                     state = "cancelled".into()
                 }
@@ -332,7 +375,13 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                     if state == "writing" && actual == p["receipt"] {
                         state = "completed".into()
                     } else if actual != p["version"] {
+                        db.execute("UPDATE plans SET state='conflict' WHERE id=?", [id]).check()?;
+                        db.commit().check()?;
                         return Err("conflict");
+                    } else if !db.query_row("SELECT EXISTS(SELECT 1 FROM draft_grants WHERE plan_id=? AND digest=? AND unixepoch() BETWEEN issued AND expires)",params![id,digest],|r| r.get::<_,bool>(0)).check()? {
+                        db.execute("UPDATE plans SET state='expired' WHERE id=?", [id]).check()?;
+                        db.commit().check()?;
+                        return Err("approval_expired");
                     } else if state == "approved" {
                         db.execute("UPDATE plans SET state='writing' WHERE id=?", [id])
                             .check()?;
@@ -390,11 +439,8 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             } else {
                 String::new()
             };
-            let diff = before
-                .lines()
-                .map(|l| format!("-{l}\n"))
-                .chain(body.lines().map(|l| format!("+{l}\n")))
-                .collect::<String>();
+            let diff = similar::TextDiff::configure().timeout(std::time::Duration::from_millis(300))
+                .diff_lines(before.as_str(),body).unified_diff().context_radius(4).to_string();
             let id = Uuid::new_v4().to_string();
             let p = json!({"source_id":source,"scope":hash(root.to_str().ok_or("unsafe_root")?.as_bytes()),"path":path,"version":get("version"),"after":body,"receipt":hash(body.as_bytes()),"diff":diff});
             db.execute(

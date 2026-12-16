@@ -48,6 +48,7 @@ rmcp = { version = "3.15", features = ["client", "transport-io", "transport-chil
 serde_yaml_ng = "0.10.0"
 
 tempfile = "3"
+similar = "2.7"
 [dev-dependencies]
 wiremock = "0.6"
 

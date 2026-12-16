@@ -46,7 +46,7 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
 pub(super) fn fields(name: &str, operator: bool) -> Option<&'static [&'static str]> {
     if operator {
         match name {
-            "approve" | "cancel_job" => return Some(&["plan_id"]),
+            "publication_source" | "approve" | "cancel_job" => return Some(&["plan_id"]),
             "review_queue" => return Some(&[]),
             _ => {}
         }

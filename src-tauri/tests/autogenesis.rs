@@ -23,7 +23,9 @@ fn draft_lifecycle() {
     fs::write(b.join("private.md"), "---\nstatus: private\n---\nshared").unwrap();
     let cfg = base.join("agent.json");
     fs::write(&cfg, json!({"sources":{"a":a,"b":b}}).to_string()).unwrap();
+    std::env::set_var("WORKBENCH_AGENT", &cfg);
     let call = |name, input| invoke(&cfg, name, input);
+    let approve = |args| publishing_workbench::agent::run("approve", args, true).unwrap();
     let hits = call("search_assets", json!({"query":"shared"}));
     assert_eq!(hits.as_array().unwrap().len(), 2);
     let asset = &hits[0];
@@ -46,17 +48,36 @@ fn draft_lifecycle() {
         call("execute_plan", id.clone())["error"]["code"],
         "approval_required"
     );
-    assert_eq!(call("approve", id.clone())["state"], "approved");
+    assert_eq!(call("approve", id.clone())["error"]["code"], "denied");
+    assert_eq!(approve(id.clone())["state"], "approved");
     let db = rusqlite::Connection::open(cfg.with_extension("agent.sqlite3")).unwrap();
     db.execute("UPDATE plans SET state='writing'", []).unwrap();
     assert_eq!(call("resume_job", id.clone())["state"], "completed");
     assert_eq!(fs::read_to_string(a.join(path)).unwrap(), body);
+    assert_eq!(
+        call("resume_job", id.clone())["error"]["code"],
+        "approval_required"
+    );
+    assert_eq!(
+        call("publication_source", id.clone())["error"]["code"],
+        "denied"
+    );
+    let reviewed =
+        publishing_workbench::agent::run("publication_source", id.clone(), true).unwrap();
+    assert_eq!(reviewed["content"]["body"], "Canary\n");
     let version = publishing_workbench::storage::hash(body.as_bytes());
+    let stale = json!({"plan_id":propose(&version,&format!("{body}expired"))["plan_id"]});
+    approve(stale.clone());
+    db.execute("UPDATE draft_grants SET expires=0", []).unwrap();
+    assert_eq!(
+        call("execute_plan", stale)["error"]["code"],
+        "approval_expired"
+    );
     let mut plans = vec![];
     for suffix in ["first", "second"] {
         let p = propose(&version, &format!("{body}{suffix}"));
         let args = json!({"plan_id":p["plan_id"]});
-        assert_eq!(call("approve", args.clone())["state"], "approved");
+        assert_eq!(approve(args.clone())["state"], "approved");
         plans.push(args);
     }
     assert_eq!(call("execute_plan", plans[0].clone())["state"], "completed");
