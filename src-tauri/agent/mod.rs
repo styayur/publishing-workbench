@@ -472,6 +472,29 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             if p["receipt"] != hash(body.as_bytes()) {
                 return Err("conflict");
             }
+            let dest = root.join(rel);
+            if !safe(root) || !safe(&root.join("drafts")) || !safe(&root.join("drafts/posts"))
+                || dest.symlink_metadata().is_ok() && !safe(&dest) {
+                return Err("unsafe_path");
+            }
+            // A plan contains the proposed body and older lines in the diff.
+            // Recheck visibility even for read-only calls after the index changes.
+            if matches!(tool,"inspect_plan"|"get_job_status"|"approve"|"cancel_job") {
+                match dest.symlink_metadata() {
+                    Ok(meta) if meta.is_file() && meta.len()<=524288 => {
+                        let actual=fs::read_to_string(&dest).map_err(|_|"denied")?;
+                        if !metadata(&actual).is_some_and(|v|v["status"]=="draft") {
+                            return Err("denied");
+                        }
+                        if tool=="approve" && p["version"]!=hash(actual.as_bytes()){
+                            return Err("conflict");
+                        }
+                    }
+                    Err(e) if e.kind()==std::io::ErrorKind::NotFound && p["version"]=="new"
+                        && matches!(state.as_str(),"pending"|"approved"|"writing") => {}
+                    _ => return Err("denied"),
+                }
+            }
             let digest = hash(raw.as_bytes());
             match tool {
                 "publication_source" if state == "completed" && rel.ends_with(".md") => {
@@ -512,14 +535,6 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                 }
                 "cancel_job" if state == "pending" || state == "approved" => state = "cancelled".into(),
                 "execute_plan" | "resume_job" if state == "approved" || state == "writing" => {
-                    let dest = root.join(rel);
-                    if !safe(root)
-                        || !safe(&root.join("drafts"))
-                        || !safe(&root.join("drafts/posts"))
-                        || dest.symlink_metadata().is_ok() && !safe(&dest)
-                    {
-                        return Err("unsafe_path");
-                    }
                     let actual = match fs::read(&dest) {
                         Ok(b) => hash(&b),
                         Err(e) if e.kind() == std::io::ErrorKind::NotFound => "new".into(),
