@@ -502,3 +502,31 @@ footer {
     scroll-behavior: auto;
   }
 }
+
+.review fieldset {
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+.review pre,
+.review code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.review pre {
+  padding: 1rem;
+  line-height: 1.65;
+  background: #f6f8fa;
+  color: #253449;
+}
+.review pre span {
+  display: block;
+}
+.review .addition {
+  background: #d8f7e4;
+  color: #14532d;
+}
+.review .deletion {
+  background: #ffe5e4;
+  color: #902121;
+}

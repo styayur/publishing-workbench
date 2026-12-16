@@ -356,12 +356,23 @@ pub fn document(c: &Content, cfg: &Config, status: &str) -> Result<String> {
     for (key, value) in fm.as_object().expect("frontmatter") {
         header.push_str(&format!("{key}: {value}\n"));
     }
+    // Garden compiles .md through an MDX pipeline that rejects HTML comments.
+    // A YAML comment keeps the ownership marker outside the executable body.
+    let garden = matches!(
+        option(cfg, "profile", "Digital Garden Engine"),
+        "Digital Garden Engine" | "Unified Site"
+    );
+    if garden {
+        header.push_str(&format!("# workbench article:{}\n", c.article_id));
+    }
     header.push_str("---\n\n");
     header.push_str(&c.body);
-    header.push_str(&format!(
-        "\n\n<!-- workbench article:{} -->\n",
-        c.article_id
-    ));
+    if !garden {
+        header.push_str(&format!(
+            "\n\n<!-- workbench article:{} -->\n",
+            c.article_id
+        ));
+    }
     Ok(header)
 }
 #[derive(Clone, Serialize, Deserialize)]

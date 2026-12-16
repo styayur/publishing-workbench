@@ -48,11 +48,38 @@ impl ReliablePublishing {
         &self,
         extension: &str,
         action: Action,
-        mut c: Content,
+        c: Content,
         cfg: &Config,
         base: Option<&Path>,
     ) -> Result<PublishJob> {
+        self.start_inner(extension, action, c, cfg, base, None)
+            .await
+    }
+    #[cfg(feature = "desktop")]
+    pub(crate) async fn publish_plan(
+        &self,
+        id: &str,
+        c: Content,
+        cfg: &Config,
+    ) -> Result<PublishJob> {
+        self.start_inner("git-content", Action::Publish, c, cfg, None, Some(id))
+            .await
+    }
+    async fn start_inner(
+        &self,
+        extension: &str,
+        action: Action,
+        mut c: Content,
+        cfg: &Config,
+        base: Option<&Path>,
+        plan: Option<&str>,
+    ) -> Result<PublishJob> {
         let _guard = self.gate.lock().await;
+        if let Some(id) = plan {
+            if self.store.has_job(id)? {
+                return Err(Error::new("replay", "此计划已有出版任务，请查看历史记录"));
+            }
+        }
         c.ensure_id();
         c.validate()?;
         let p = self.registry.get(extension)?;
@@ -87,7 +114,9 @@ impl ReliablePublishing {
             return Err(Error::new("validation", "尚无远端映射，请先创建草稿或发布"));
         }
         let job = PublishJob {
-            job_id: uuid::Uuid::new_v4().to_string(),
+            job_id: plan
+                .map(str::to_owned)
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
             article_id: c.article_id.clone(),
             target_id: target,
             extension_id: extension.into(),

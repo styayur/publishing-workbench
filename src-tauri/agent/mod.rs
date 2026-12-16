@@ -29,6 +29,10 @@ pub struct Config {
 }
 #[derive(Serialize, Deserialize, Clone)]
 struct Asset {
+    #[serde(default)]
+    article_id: String,
+    #[serde(default)]
+    scope: String,
     asset_id: String,
     source_id: String,
     path: String,
@@ -36,6 +40,8 @@ struct Asset {
     kind: String,
     visibility: String,
     title: String,
+    #[serde(default)]
+    tags: Vec<String>,
     media: Vec<String>,
     references: Vec<String>,
 }
@@ -108,7 +114,7 @@ fn metadata(body: &str) -> Option<Value> {
 fn draft(path: &str, body: &str) -> Result<()> {
     let file = path
         .strip_prefix("drafts/posts/")
-        .and_then(|p| p.strip_suffix(".md"))
+        .and_then(|p| p.strip_suffix(".md").or_else(|| p.strip_suffix(".mdx")))
         .ok_or("draft_only")?;
     let v = metadata(body).ok_or("invalid_schema")?;
     if body.len() > 524288
@@ -145,14 +151,60 @@ fn draft(path: &str, body: &str) -> Result<()> {
     }
     Ok(())
 }
+// Preserve every byte outside one existing top-level description line.
+fn mdx_description(path: &str, before: &str, after: &str) -> Result<()> {
+    if !path.ends_with(".mdx") {
+        return Ok(());
+    }
+    draft(path, before)?;
+    let old = metadata(before).ok_or("invalid_schema")?;
+    let new = metadata(after).ok_or("invalid_schema")?;
+    let expected = format!("description: {}", new["description"]);
+    let mut lines = before.split_inclusive('\n');
+    let mut offset = lines.next().ok_or("invalid_schema")?.len();
+    for line in lines {
+        let raw = line.trim_end_matches(['\r', '\n']);
+        if raw == "---" {
+            break;
+        }
+        if raw.starts_with("description: ") && old["description"] != new["description"] {
+            let mut candidate = before.to_owned();
+            candidate.replace_range(offset..offset + raw.len(), &expected);
+            if candidate == after {
+                return Ok(());
+            }
+        }
+        offset += line.len();
+    }
+    Err("mdx_description_only")
+}
+
+fn resolves(from: &str, href: &str, to: &str) -> bool {
+    let Ok(base) = url::Url::parse("https://local.invalid/") else {
+        return false;
+    };
+    let mut source = base.clone();
+    source.set_path(from);
+    if href.starts_with("//") || href.contains('\\') || url::Url::parse(href).is_ok() {
+        return false;
+    }
+    let Ok(link) = source.join(href) else {
+        return false;
+    };
+    link.origin() == base.origin()
+        && percent_encoding::percent_decode_str(link.path().trim_start_matches('/'))
+            .decode_utf8()
+            .is_ok_and(|p| p == to)
+}
+
 fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
     let mut all = Vec::new();
-    let links = regex::Regex::new(r"(!?)\[[^\]]*\]\(([^)\s]+)").check()?;
     for (source, root) in &c.sources {
+        let scope = hash(root.to_str().ok_or("unsafe_root")?.as_bytes());
         let mut files = BTreeMap::new();
         scan(root, root, &mut files)?;
         let mut prev = db
-            .prepare("SELECT meta FROM assets WHERE source=?")
+            .prepare("SELECT CASE WHEN json_type(meta,'$.tags') IS NULL THEN json_set(meta,'$.version','') ELSE meta END FROM assets WHERE source=?")
             .check()?
             .query_map([source], |r| r.get::<_, String>(0))
             .check()?
@@ -160,7 +212,7 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
             .collect::<Result<Vec<_>>>()?;
         let mut missing = Vec::new();
         prev.retain(|a| {
-            if files.contains_key(&a.path) {
+            if (a.scope.is_empty() || a.scope == scope) && files.contains_key(&a.path) {
                 true
             } else {
                 missing.push(a.clone());
@@ -168,6 +220,13 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
             }
         });
         for old in &missing {
+            if old.scope == scope && !old.article_id.is_empty() {
+                db.execute(
+                    "INSERT OR IGNORE INTO prior_assets VALUES(?,?,?,?,?)",
+                    params![source, scope, old.article_id, old.path, old.version],
+                )
+                .check()?;
+            }
             db.execute("DELETE FROM assets WHERE id=?", [&old.asset_id])
                 .check()?;
             db.execute("DELETE FROM search WHERE id=?", [&old.asset_id])
@@ -181,11 +240,15 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
         for (path, body) in files {
             let version = hash(body.as_bytes());
             let old = prev.iter().find(|a| a.path == path);
-            if let Some(a) = old.filter(|a| a.version == version) {
+            if let Some(a) = old.filter(|a| a.version == version && !a.article_id.is_empty()) {
                 all.push(a.clone());
                 continue;
             }
-            let mut matches = missing.iter().filter(|a| a.version == version);
+            let mut matches = missing.iter().filter(|a| {
+                a.scope == scope
+                    && a.version == version
+                    && !prev.iter().any(|b| b.version == version)
+            });
             let moved = matches
                 .next()
                 .filter(|_| matches.next().is_none() && counts[&version] == 1);
@@ -195,6 +258,12 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
             let v = metadata(&body).ok_or("invalid_schema")?;
             let mut a = Asset {
+                article_id: old
+                    .or(moved)
+                    .filter(|a| !a.article_id.is_empty())
+                    .map(|a| a.article_id.clone())
+                    .unwrap_or_else(|| Uuid::new_v4().to_string()),
+                scope: scope.clone(),
                 asset_id: id.clone(),
                 source_id: source.clone(),
                 kind: if path.ends_with(".mdx") {
@@ -207,14 +276,18 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
                 version,
                 visibility: v["status"].as_str().unwrap_or("local").into(),
                 title: v["title"].as_str().unwrap_or("").into(),
+                tags: serde_json::from_value(v["tags"].clone()).unwrap_or_default(),
                 media: vec![],
                 references: vec![],
             };
-            for m in links.captures_iter(&body) {
-                if &m[1] == "!" {
-                    a.media.push(m[2].into())
-                } else {
-                    a.references.push(m[2].into())
+            use pulldown_cmark::{Event, Parser, Tag};
+            for event in Parser::new(&body) {
+                match event {
+                    Event::Start(Tag::Link { dest_url, .. }) => {
+                        a.references.push(dest_url.to_string())
+                    }
+                    Event::Start(Tag::Image { dest_url, .. }) => a.media.push(dest_url.to_string()),
+                    _ => {}
                 }
             }
             db.execute(
@@ -255,10 +328,20 @@ pub fn run(tool: &str, input: Value, operator: bool) -> Result<Value> {
     let (cfg, path) = config()?;
     dispatch(&cfg, &path, tool, input, operator)
 }
+fn authorized(db: &Connection, id: &str, digest: &str) -> Result<bool> {
+    db.query_row("SELECT EXISTS(SELECT 1 FROM draft_grants WHERE plan_id=? AND digest=? AND unixepoch() BETWEEN issued AND expires)",params![id,digest],|r| r.get(0)).check()
+}
+
 fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -> Result<Value> {
     let fields = protocol::fields(tool, operator).ok_or("denied")?;
     let args = input.as_object().ok_or("invalid_arguments")?;
-    if args.len() != fields.len() || fields.iter().any(|k| !input[k].is_string()) {
+    if fields.iter().any(|k| !input[k].is_string())
+        || args.iter().any(|(k, v)| {
+            !v.is_string()
+                || !(fields.contains(&k.as_str())
+                    || tool == "search_assets" && protocol::SEARCH_OPTIONS.contains(&k.as_str()))
+        })
+    {
         return Err("invalid_arguments");
     }
     let mut conn = Connection::open(path).check()?;
@@ -268,7 +351,13 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
     db.execute_batch(
         "CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY,source TEXT,meta TEXT,body TEXT);
  CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(id UNINDEXED,body,tokenize='trigram');
- CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY,state TEXT,plan TEXT);",
+ CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY,state TEXT,plan TEXT);
+ CREATE TABLE IF NOT EXISTS prior_assets(source TEXT,scope TEXT,article TEXT,path TEXT,version TEXT,PRIMARY KEY(source,scope,article,path,version));
+ CREATE TABLE IF NOT EXISTS identity_changes(asset TEXT,version TEXT,previous TEXT,article TEXT,at INTEGER);
+ CREATE TABLE IF NOT EXISTS draft_grants(plan_id TEXT PRIMARY KEY,digest TEXT,issued INTEGER,expires INTEGER);
+ CREATE TABLE IF NOT EXISTS plan_events(plan_id TEXT,state TEXT,at INTEGER);
+ CREATE TRIGGER IF NOT EXISTS plan_transition AFTER UPDATE OF state ON plans WHEN NEW.state<>OLD.state
+ BEGIN INSERT INTO plan_events VALUES(NEW.id,NEW.state,unixepoch()); END;",
     )
     .check()?;
     let get = |k: &str| input[k].as_str().unwrap_or("");
@@ -281,22 +370,92 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
         .check()?
         .ok_or("not_found")
     };
+    let scopes = c
+        .sources
+        .iter()
+        .map(|(id, path)| Ok((id, hash(path.to_str().ok_or("unsafe_root")?.as_bytes()))))
+        .collect::<Result<BTreeMap<_, _>>>()?;
     let result = match tool {
+        "identity_choices" => {
+            let assets = index(&db, c)?;
+            let mut choices = Vec::new();
+            for a in assets {
+                if !choices
+                    .iter()
+                    .any(|item: &Value| item["article_id"] == a.article_id)
+                {
+                    choices.push(
+                        json!({"article_id":a.article_id,"source_id":a.source_id,"path":a.path}),
+                    );
+                }
+            }
+            for (source, scope) in &scopes {
+                let mut stmt=db.prepare("SELECT article,path FROM prior_assets WHERE source=? AND scope=? ORDER BY rowid DESC").check()?;
+                for item in stmt
+                    .query_map(params![source, scope], |r| {
+                        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                    })
+                    .check()?
+                {
+                    let (article, path) = item.check()?;
+                    if !choices.iter().any(|a| a["article_id"] == article) {
+                        choices.push(json!({"article_id":article,"source_id":source,"path":path,"missing":true}));
+                    }
+                }
+            }
+            json!(choices)
+        }
+        "link_article" => {
+            let mut assets = index(&db, c)?;
+            let article = get("article_id");
+            let known=assets.iter().any(|a|a.article_id==article) ||
+                db.query_row("SELECT EXISTS(SELECT 1 FROM prior_assets p JOIN json_each(?) s ON p.source=s.key AND p.scope=s.value WHERE p.article=?)",
+                params![serde_json::to_string(&scopes).check()?,article],|r|r.get::<_,bool>(0)).check()?;
+            if !known || uuid::Uuid::parse_str(article).is_err() {
+                return Err("denied");
+            }
+            let a = assets
+                .iter_mut()
+                .find(|a| {
+                    a.asset_id == get("asset_id")
+                        && a.version == get("version")
+                        && a.article_id == get("previous")
+                })
+                .ok_or("conflict")?;
+            db.execute(
+                "INSERT OR IGNORE INTO prior_assets VALUES(?,?,?,?,?)",
+                params![a.source_id, a.scope, a.article_id, a.path, a.version],
+            )
+            .check()?;
+            db.execute(
+                "INSERT INTO identity_changes VALUES(?,?,?,?,unixepoch())",
+                params![a.asset_id, a.version, a.article_id, article],
+            )
+            .check()?;
+            a.article_id = article.into();
+            db.execute(
+                "UPDATE assets SET meta=? WHERE id=?",
+                params![serde_json::to_string(a).check()?, a.asset_id],
+            )
+            .check()?;
+            json!(a)
+        }
         "discover_sources" => json!(c.sources.keys().collect::<Vec<_>>()),
         "list_connections" => json!(c.connections.keys().collect::<Vec<_>>()),
         "get_schema" => {
-            json!({"kind":"markdown","path":"drafts/posts/<slug>.md","status":"draft","required":["title","slug","date","status","description","tags"],"date":"YYYY-MM-DD","slug":"[a-z0-9-]{1,90}"})
+            json!({"mdx":"Existing drafts/posts/<slug>.mdx only. Replace just the description line with description: followed by one space and a JSON string. No publication.","kind":"markdown","path":"drafts/posts/<slug>.md","status":"draft","required":["title","slug","date","status","description","tags"],"date":"YYYY-MM-DD","slug":"[a-z0-9-]{1,90}"})
         }
         "review_queue" => json!(db
-            .prepare("SELECT id,state FROM plans ORDER BY rowid DESC LIMIT 100")
+            .prepare("SELECT id,state,json_extract(plan,'$.path') FROM plans WHERE json_extract(plan,'$.source_id') IN (SELECT key FROM json_each(?) WHERE value=json_extract(plan,'$.scope')) ORDER BY rowid DESC LIMIT 100")
             .check()?
-            .query_map([], |r| Ok(
-                json!({"plan_id":r.get::<_,String>(0)?,"state":r.get::<_,String>(1)?})
+            .query_map([serde_json::to_string(&scopes).check()?], |r| Ok(
+                json!({"plan_id":r.get::<_,String>(0)?,"state":r.get::<_,String>(1)?,"path":r.get::<_,String>(2)?})
             ))
             .check()?
             .collect::<rusqlite::Result<Vec<_>>>()
             .check()?),
-        "inspect_plan" | "get_job_status" | "approve" | "cancel_job" | "execute_plan"
+        "publication_source" | "inspect_plan" | "get_job_status"
+        | "approve" | "cancel_job" | "execute_plan"
         | "resume_job" => {
             let (mut state, raw) = plan()?;
             let p: Value = serde_json::from_str(&raw).check()?;
@@ -310,11 +469,48 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             let rel = p["path"].as_str().ok_or("invalid_schema")?;
             let body = p["after"].as_str().ok_or("invalid_schema")?;
             draft(rel, body)?;
+            if p["receipt"] != hash(body.as_bytes()) {
+                return Err("conflict");
+            }
+            let digest = hash(raw.as_bytes());
             match tool {
-                "approve" if state == "pending" => state = "approved".into(),
-                "cancel_job" if state == "pending" || state == "approved" => {
-                    state = "cancelled".into()
+                "publication_source" if state == "completed" && rel.ends_with(".md") => {
+                    let assets = index(&db, c)?;
+                    let asset = assets
+                        .iter()
+                        .find(|a| {
+                            p["source_id"] == a.source_id && a.path == rel && p["receipt"] == a.version
+                        })
+                        .ok_or("conflict")?;
+                    let v = metadata(body).ok_or("invalid_schema")?;
+                    let normalized = body.replace("\r\n", "\n");
+                    let content = crate::content::Content {
+                        article_id: asset.article_id.clone(),
+                        title: v["title"].as_str().unwrap_or_default().into(),
+                        slug: v["slug"].as_str().unwrap_or_default().into(),
+                        summary: v["description"].as_str().unwrap_or_default().into(),
+                        tags: serde_json::from_value(v["tags"].clone()).check()?,
+                        metadata: v.as_object().ok_or("invalid_schema")?.clone(),
+                        body: normalized[4..]
+                            .split_once("\n---\n")
+                            .ok_or("invalid_schema")?
+                            .1
+                            .into(),
+                        ..Default::default()
+                    };
+                    content.validate().map_err(|_| "invalid_schema")?;
+                    db.commit().check()?;
+                    return Ok(json!({"content":content,"revision":p["receipt"],"scope":p["scope"]}));
                 }
+                "approve" if state == "pending" => {
+                    db.execute(
+                        "INSERT INTO draft_grants VALUES(?,?,unixepoch(),unixepoch()+900)",
+                        params![id, digest],
+                    )
+                    .check()?;
+                    state = "approved".into()
+                }
+                "cancel_job" if state == "pending" || state == "approved" => state = "cancelled".into(),
                 "execute_plan" | "resume_job" if state == "approved" || state == "writing" => {
                     let dest = root.join(rel);
                     if !safe(root)
@@ -332,7 +528,13 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                     if state == "writing" && actual == p["receipt"] {
                         state = "completed".into()
                     } else if actual != p["version"] {
+                        db.execute("UPDATE plans SET state='conflict' WHERE id=?", [id]).check()?;
+                        db.commit().check()?;
                         return Err("conflict");
+                    } else if !authorized(&db, id, &digest)? {
+                        db.execute("UPDATE plans SET state='expired' WHERE id=?", [id]).check()?;
+                        db.commit().check()?;
+                        return Err("approval_expired");
                     } else if state == "approved" {
                         db.execute("UPDATE plans SET state='writing' WHERE id=?", [id])
                             .check()?;
@@ -364,7 +566,7 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
         }
         "validate_publication" => {
             draft(get("path"), get("body"))?;
-            json!({"local_draft":true,"target_gate":"required"})
+            json!({"local_draft":true,"mdx_base_check":get("path").ends_with(".mdx"),"target_gate":"required"})
         }
         "propose_changes" => {
             let source = get("source_id");
@@ -390,11 +592,9 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
             } else {
                 String::new()
             };
-            let diff = before
-                .lines()
-                .map(|l| format!("-{l}\n"))
-                .chain(body.lines().map(|l| format!("+{l}\n")))
-                .collect::<String>();
+            mdx_description(path,&before,body)?;
+            let diff = similar::TextDiff::configure().timeout(std::time::Duration::from_millis(300))
+                .diff_lines(before.as_str(),body).unified_diff().context_radius(4).to_string();
             let id = Uuid::new_v4().to_string();
             let p = json!({"source_id":source,"scope":hash(root.to_str().ok_or("unsafe_root")?.as_bytes()),"path":path,"version":get("version"),"after":body,"receipt":hash(body.as_bytes()),"diff":diff});
             db.execute(
@@ -414,9 +614,9 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                         return Err("invalid_arguments");
                     }
                     let sql = if q.chars().count() < 3 {
-                        "SELECT id FROM search WHERE instr(lower(body),lower(?))>0"
+                        "SELECT id FROM search WHERE instr(lower(body),lower(?))>0 ORDER BY rowid"
                     } else {
-                        "SELECT id FROM search WHERE search MATCH ?"
+                        "SELECT id FROM search WHERE search MATCH ? ORDER BY rank,rowid"
                     };
                     let term = if q.chars().count() < 3 {
                         q.to_string()
@@ -430,9 +630,26 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                         .check()?
                         .collect::<rusqlite::Result<Vec<_>>>()
                         .check()?;
-                    json!(assets
+                    let number = |name: &str, default: usize| match args.get(name) {
+                        None => Ok(default),
+                        Some(_) => get(name).parse::<usize>().map_err(|_| "invalid_arguments"),
+                    };
+                    let offset = number("offset", 0)?;
+                    let limit = number("limit", usize::MAX)?;
+                    if args.contains_key("limit") && !(1..=100).contains(&limit) {
+                        return Err("invalid_arguments");
+                    }
+                    let indexed: BTreeMap<_, _> = assets.iter().map(|a| (&a.asset_id, a)).collect();
+                    let matches = |k: &str, v: &str| get(k).is_empty() || get(k) == v;
+                    json!(ids
                         .iter()
-                        .filter(|a| ids.contains(&a.asset_id))
+                        .filter_map(|id| indexed.get(id).copied())
+                        .filter(|a| matches("source_id", &a.source_id)
+                            && matches("kind", &a.kind)
+                            && matches("visibility", &a.visibility)
+                            && (get("tag").is_empty() || a.tags.iter().any(|t| t == get("tag"))))
+                        .skip(offset)
+                        .take(limit)
                         .collect::<Vec<_>>())
                 }
                 _ => {
@@ -452,13 +669,7 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                             .iter()
                             .filter(|b| {
                                 b.source_id == a.source_id
-                                    && b.references.iter().any(|link| {
-                                        Path::new(&b.path)
-                                            .parent()
-                                            .unwrap_or(Path::new(""))
-                                            .join(link)
-                                            == Path::new(&a.path)
-                                    })
+                                    && b.references.iter().any(|link| resolves(&b.path,link,&a.path))
                             })
                             .map(|b| &b.asset_id)
                             .collect::<Vec<_>>();

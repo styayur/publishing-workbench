@@ -537,11 +537,11 @@ async fn reviewed_singleton_adoption_preserves_revision_and_backup() {
     a.metadata.insert("content_kind".into(), json!("About"));
     let original = document(&a, &configuration, "published").unwrap();
     // A manual file has no Workbench identity marker.
-    let original = original
-        .split("<!-- workbench article:")
-        .next()
-        .unwrap()
-        .to_owned();
+    let marker = format!("# workbench article:{}\n", a.article_id);
+    assert!(original.contains(&marker));
+    assert!(!original.contains("<!-- workbench article:"));
+    let original = original.replace(&marker, "");
+    assert!(!original.contains("workbench article:"));
     let file = t.path().join("content/published/pages/about.md");
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(&file, &original).unwrap();
@@ -599,12 +599,13 @@ async fn reviewed_existing_writing_project_and_library_imports() {
         let mut a = c();
         a.metadata.insert("content_kind".into(), json!(selection));
         let original = document(&a, &configuration, "published").unwrap();
-        let original = original.split("<!-- workbench article:").next().unwrap();
+        let original = original.replace(&format!("# workbench article:{}\n", a.article_id), "");
+        assert!(!original.contains("workbench article:"));
         let file = t
             .path()
             .join(format!("content/published/{directory}/reliable-test.md"));
         fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(&file, original).unwrap();
+        fs::write(&file, &original).unwrap();
         git(t.path(), &["add", "."]);
         git(t.path(), &["commit", "-m", "manual content"]);
         a.source_path = Some(

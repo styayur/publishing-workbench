@@ -210,6 +210,15 @@ impl Store {
         }
         tx.commit().map_err(db_error)
     }
+    pub fn has_job(&self, id: &str) -> Result<bool> {
+        self.lock()?
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM publish_jobs WHERE job_id=?)",
+                [id],
+                |r| r.get(0),
+            )
+            .map_err(db_error)
+    }
     pub fn job(&self, id: &str) -> Result<PublishJob> {
         let db = self.lock()?;
         let (raw, status): (String, String) = db

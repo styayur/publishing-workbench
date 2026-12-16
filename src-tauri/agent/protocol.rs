@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use std::{path::PathBuf, time::Duration};
 type Context = RequestContext<RoleServer>;
 pub struct Workbench;
+pub(super) const SEARCH_OPTIONS: &[&str] =
+    &["source_id", "kind", "tag", "visibility", "offset", "limit"];
 const TOOLS: &[(&str, &str, &[&str])] = &[
     ("discover_sources", "List authorized content roots", &[]),
     (
@@ -46,8 +48,9 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
 pub(super) fn fields(name: &str, operator: bool) -> Option<&'static [&'static str]> {
     if operator {
         match name {
-            "approve" | "cancel_job" => return Some(&["plan_id"]),
-            "review_queue" => return Some(&[]),
+            "publication_source" | "approve" | "cancel_job" => return Some(&["plan_id"]),
+            "link_article" => return Some(&["asset_id", "version", "previous", "article_id"]),
+            "identity_choices" | "review_queue" => return Some(&[]),
             _ => {}
         }
     }
@@ -74,7 +77,8 @@ impl ServerHandler for Workbench {
         _: Context,
     ) -> Result<ListToolsResult, ErrorData> {
         let tools = TOOLS.iter().map(|&(name, description, keys)| {
-            let properties = keys.iter().map(|k|(k.to_string(),json!({"type":"string"}))).collect::<serde_json::Map<_,_>>();
+            let optional=if name=="search_assets"{SEARCH_OPTIONS}else{&[]};
+            let properties = keys.iter().chain(optional).map(|k|(k.to_string(),json!({"type":"string"}))).collect::<serde_json::Map<_,_>>();
             let data = match name {
                 "discover_sources" | "list_connections" => json!({"type":"array","items":{"type":"string"}}),
                 "list_assets" | "search_assets" => json!({"type":"array","items":{"type":"object","required":["asset_id","source_id","version","kind","path","visibility","title","references","media"]}}),

@@ -1,4 +1,5 @@
 """Windows release WebView2 + real Tauri IPC + Rust HTTP smoke test.
+Optional first argument points to a disposable, trusted rhizomaybor checkout with npm ci completed.
 Requires Python Playwright and a fresh application profile. No cloud requests.
 The test saves a temporary local REST destination, then resets only its own profile.
 """
@@ -70,6 +71,8 @@ description: Test
 tags: []
 ---
 NATIVE_DRAFT_TEST
+
+[Garden](/writing/building-a-garden)
 """)
 startup=subprocess.STARTUPINFO()
 startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
@@ -160,14 +163,117 @@ try:
         print('Native smoke passed: release startup, real IPC, content persistence, Rust HTML preview, schema config, HEAD connection, REST draft request, create → update mapping, SQLite journal, no credential fields on disk')
         page.get_by_role('button', name='Agent', exact=True).click()
         page.get_by_text('刷新任务与资产').click()
-        page.get_by_text('pending · '+plan['plan_id']).click()
+        page.get_by_text('pending · drafts/posts/native.md').click()
         expect(page.locator('pre')).to_contain_text('+NATIVE_DRAFT_TEST')
         page.get_by_text('批准此草稿').click()
-        expect(page.get_by_text('approved · '+plan['plan_id'])).to_be_visible()
+        expect(page.get_by_text('approved · drafts/posts/native.md')).to_be_visible()
         assert agent('execute_plan', plan_id=plan['plan_id'])['state']=='completed'
         assert 'NATIVE_DRAFT_TEST' in (garden/'content/drafts/posts/native.md').read_text()
         print('Agent desktop diff, approval and CLI execution passed')
+        target=PROFILE_DIR/'isolated-publication'
+        target.mkdir()
+        subprocess.run(['git','init','--quiet'],cwd=target,check=True)
+        import sys
+        engine=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else None
+        node='node'
+        if engine:
+            assert subprocess.check_output(['git','rev-parse','HEAD'],text=True,cwd=engine).strip()=='5eca6bd38eca83bba30a3ebeb957695da92278f9'
+            shutil.copytree(engine/'examples/content',target/'content')
+            subprocess.run(['git','add','content'],cwd=target,check=True)
+        (target/'.keep').touch()
+        subprocess.run(['git','add','.keep'],cwd=target,check=True)
+        subprocess.run(['git','-c','user.name=Fixture','-c','user.email=test@example.invalid',
+                        'commit','-qm','baseline'],cwd=target,check=True)
+        page.evaluate("config=>window.__TAURI_INTERNALS__.invoke('save_config',{id:'git-content',config,clearSecrets:[]})",
+                      {'repository_path':str(target),'profile':'Digital Garden Engine','auto_commit':'false','auto_push':'false'})
+        page.get_by_text('刷新任务与资产').click()
+        page.get_by_text('completed · drafts/posts/native.md').click()
+        page.get_by_text('核对出版稿与任务状态').click()
+        authorize=page.get_by_text('授权将此版本写入本地发布目录')
+        expect(authorize).to_be_visible(timeout=15000)
+        published=target/'content/published/posts/native.md'
+        assert not published.exists()
+        denied=page.evaluate("""async planId=>{
+          try {await window.__TAURI_INTERNALS__.invoke('garden_publication',{planId,confirmation:'invalid',issued:0})}
+          catch(e){return e.code}
+        }""",plan['plan_id'])
+        assert denied=='conflict' and not published.exists()
+        preview=page.evaluate("""planId=>window.__TAURI_INTERNALS__.invoke('garden_publication',{planId,confirmation:null,issued:null})""",plan['plan_id'])
+        if engine:
+            gate=PROFILE_DIR/'gate'
+            shutil.copytree(target/'content',gate)
+            (gate/'published/posts/native.md').write_bytes(preview['document'].encode())
+            subprocess.run([node,'scripts/stage-content.mjs','--source',gate,'--output','.build/native-check'],cwd=engine,check=True)
+            print('Engine gate accepted exact preview before fixture authorization')
+        authorize.click()
+        expect(page.get_by_text('出版任务 · success')).to_be_visible(timeout=20000)
+        assert 'NATIVE_DRAFT_TEST' in published.read_text(encoding='utf8')
+        page.get_by_text('核对出版稿与任务状态').click()
+        expect(page.get_by_text('出版凭证')).to_be_visible()
+        with sqlite3.connect(PROFILE) as db:
+            job=json.loads(db.execute('SELECT job_json FROM publish_jobs WHERE job_id=?',
+                                      [plan['plan_id']]).fetchone()[0])
+            assert job['status']=='success' and job['receipt']
+        assert not errors,errors
+        assert published.read_bytes()==preview['document'].encode()
+        print('Separate desktop publication, invalid grant denial and linked Git receipt passed')
+        # Recovery fixture. Use normal Win32 sharing to hold the destination through the first rename.
+        dest=garden/'content/drafts/posts/native.md'
+        updated=dest.read_text(encoding='utf8')+'\nUpdated recovery fixture\n'
+        next_plan=agent('propose_changes',source_id='demo',path='drafts/posts/native.md',
+                        version=hashlib.sha256(dest.read_bytes()).hexdigest(),body=updated)
+        pid=next_plan['plan_id']
+        page.get_by_text('刷新任务与资产').click()
+        page.get_by_text('pending · drafts/posts/native.md').click()
+        expect(page.locator('pre')).to_contain_text('+Updated recovery fixture')
+        page.get_by_text('批准此草稿').click()
+        expect(page.get_by_text('approved · drafts/posts/native.md')).to_be_visible()
+        cli=ROOT/'src-tauri/target/release/workbench-agent.exe'
+        with dest.open('rb'):
+            result=subprocess.run([cli,'execute_plan',json.dumps({'plan_id':pid})],env=env,capture_output=True)
+            assert result.returncode!=0,result.stdout
+        assert agent('get_job_status',plan_id=pid)['state']=='writing'
+        with sqlite3.connect(config.with_suffix('.agent.sqlite3')) as reader:
+            reader.execute('BEGIN')
+            assert reader.execute('SELECT state FROM plans WHERE id=?',[pid]).fetchone()[0]=='writing'
+            writer=subprocess.Popen([cli,'resume_job',json.dumps({'plan_id':pid})],env=env,stdout=subprocess.PIPE)
+            for tick in range(250):
+                if dest.read_text(encoding='utf8')==updated:break
+                time.sleep(.01)
+            assert dest.read_text(encoding='utf8')==updated and writer.poll() is None
+            writer.kill()
+            writer.wait()
+            print('Killed writer after replacement while SQLite reader blocked commit',writer.returncode)
+        written=dest.stat().st_mtime_ns
+        assert agent('get_job_status',plan_id=pid)['state']=='writing'
+        assert agent('resume_job',plan_id=pid)['state']=='completed'
+        assert dest.stat().st_mtime_ns==written
+        print('Restart acknowledged matching receipt without rewriting the file')
+        for suffix in ['LEFT','RIGHT']:
+            client=agent('propose_changes',source_id='demo',path='drafts/posts/native.md',
+                         version=hashlib.sha256(dest.read_bytes()).hexdigest(),body=updated+suffix)
+            if suffix=='LEFT':ids=[]
+            ids.append(client['plan_id'])
+            page.get_by_text('刷新任务与资产').click()
+            page.get_by_text('pending · drafts/posts/native.md').click()
+            expect(page.locator('pre')).to_contain_text('+'+suffix)
+            page.get_by_text('批准此草稿').click()
+            expect(page.get_by_text('pending · drafts/posts/native.md')).to_have_count(0)
+            expect(page.get_by_text('approved · drafts/posts/native.md')).to_have_count(len(ids))
+        children=[subprocess.Popen([cli,'execute_plan',json.dumps({'plan_id':x})],env=env,stdout=subprocess.PIPE) for x in ids]
+        results=[json.loads(child.communicate(timeout=15)[0]) for child in children]
+        statuses=sorted([x.get('state',x.get('error',{}).get('code')) for x in results])
+        assert statuses==['completed','conflict'],statuses
+        assert dest.read_text(encoding='utf8') in [updated+'LEFT',updated+'RIGHT']
+        print('Two simultaneous approved clients',statuses)
         browser.close()
+        if engine:
+            subprocess.run([node,'scripts/build-public.mjs','--source',target/'content'],cwd=engine,check=True,
+                           env=dict(os.environ,NEXT_TELEMETRY_DISABLED='1'))
+            html=(engine/'out/writing/native/index.html').read_text(encoding='utf8')
+            assert 'NATIVE_DRAFT_TEST' in html and '/writing/building-a-garden' in html
+            assert (engine/'out/garden-assets/leaf.svg').read_bytes()==(target/'content/published/assets/leaf.svg').read_bytes()
+            print('Rendered article, internal link and existing published SVG verified')
 finally:
     process.terminate()
     process.wait(timeout=15)

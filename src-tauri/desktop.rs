@@ -33,6 +33,7 @@ struct State {
     reliable: ReliablePublishing,
     store: Arc<Store>,
     workspace: Mutex<Workspace>,
+    preview_key: String,
 }
 impl State {
     fn persist(&self, workspace: &Workspace) -> Result<()> {
@@ -349,6 +350,21 @@ async fn dispatch(
 #[tauri::command]
 async fn retry_job(job_id: String, state: tauri::State<'_, State>) -> Result<PublishJob> {
     let job = state.store.job(&job_id)?;
+    if job.extension_id == "git-content" {
+        if let Some(revision) = job.content.metadata.get("workbench_revision") {
+            let conflict = || Error::new("conflict", "请先核对稿件、权限与本地出版记录");
+            let source = crate::agent::run(
+                "publication_source",
+                serde_json::json!({"plan_id":job_id}),
+                true,
+            )
+            .map_err(|_| conflict())?;
+            if source["revision"] != *revision || source["content"]["article_id"] != job.article_id
+            {
+                return Err(conflict());
+            }
+        }
+    }
     let cfg = state.config(&job.extension_id)?;
     state.reliable.retry(&job_id, &cfg).await
 }
@@ -473,6 +489,7 @@ pub fn run() {
             let state = State {
                 reliable: ReliablePublishing::new(store.clone()),
                 store,
+                preview_key: uuid::Uuid::new_v4().to_string(),
                 workspace: Mutex::new(workspace.clone()),
             };
             state.persist(&workspace)?;
@@ -495,6 +512,8 @@ pub fn run() {
             reconcile_asset,
             publication_state,
             agent_review,
+            garden_publication,
+            link_article,
             detect_gardens
         ])
         .run(tauri::generate_context!())
@@ -504,9 +523,94 @@ pub fn run() {
 #[tauri::command]
 fn agent_review(action: String, plan_id: Option<String>) -> std::result::Result<Value, String> {
     let args = match action.as_str() {
-        "review_queue" | "list_assets" | "list_connections" => serde_json::json!({}),
-        "approve" | "cancel_job" | "inspect_plan" => serde_json::json!({"plan_id":plan_id}),
+        "identity_choices" | "review_queue" | "list_assets" | "list_connections" => {
+            serde_json::json!({})
+        }
+        "execute_plan" | "resume_job" | "approve" | "cancel_job" | "inspect_plan" => {
+            serde_json::json!({"plan_id":plan_id})
+        }
         _ => return Err("denied".into()),
     };
     crate::agent::run(&action, args, true).map_err(str::to_owned)
+}
+
+#[tauri::command]
+async fn garden_publication(
+    plan_id: String,
+    confirmation: Option<String>,
+    issued: Option<i64>,
+    state: tauri::State<'_, State>,
+) -> Result<Value> {
+    use crate::storage::{hash, now};
+    use serde_json::json;
+    let invalid = || Error::new("conflict", "草稿或目标已变化，请重新核对");
+    let args = json!({"plan_id":plan_id});
+    crate::agent::run("inspect_plan", args.clone(), true).map_err(|_| invalid())?;
+    if state.store.has_job(&plan_id)? {
+        let job = state.store.job(&plan_id)?;
+        return Ok(
+            json!({"status":job.status,"error":job.error,"receipt":job.receipt,"target":job.target_id}),
+        );
+    }
+    let source = crate::agent::run("publication_source", args, true).map_err(|_| invalid())?;
+    let mut content: Content =
+        serde_json::from_value(source["content"].clone()).map_err(|_| invalid())?;
+    let cfg = state.config("git-content")?;
+    for (key, expected) in [
+        ("auto_push", "false"),
+        ("auto_commit", "false"),
+        ("profile", "Digital Garden Engine"),
+        ("content_kind", "Writing"),
+        ("published_posts_path", "content/published/posts"),
+    ] {
+        if cfg.get(key).and_then(Value::as_str) != Some(expected) {
+            return Err(Error::new(
+                "configuration",
+                "请选择数字花园 Writing 默认路径，并关闭自动提交和推送",
+            ));
+        }
+    }
+    if !crate::transform::image_sources(&content.body).is_empty() {
+        return Err(Error::new(
+            "asset",
+            "请先独立审核媒体，当前仅支持纯文本稿件",
+        ));
+    }
+    let publisher = state.reliable.registry.get("git-content")?;
+    publisher.test_connection(&cfg).await?;
+    let target = publisher.target_identity(&cfg);
+    let document = crate::extensions::git_content::document(&content, &cfg, "published")?;
+    let at = issued.unwrap_or_else(now);
+    let digest = hash(
+        json!([
+            state.preview_key,
+            plan_id,
+            source,
+            target,
+            cfg,
+            document,
+            "publish",
+            at
+        ])
+        .to_string()
+        .as_bytes(),
+    );
+    let Some(token) = confirmation else {
+        return Ok(
+            json!({"target":target["repository_path"],"document":document,"confirmation":digest,"issued":at}),
+        );
+    };
+    if token != digest || !(0..300).contains(&now().saturating_sub(at)) {
+        return Err(invalid());
+    }
+    content
+        .metadata
+        .insert("workbench_revision".into(), source["revision"].clone());
+    let job = state.reliable.publish_plan(&plan_id, content, &cfg).await?;
+    Ok(json!({"status":job.status,"error":job.error,"receipt":job.receipt,"target":job.target_id}))
+}
+
+#[tauri::command]
+fn link_article(selection: Value) -> std::result::Result<Value, String> {
+    crate::agent::run("link_article", selection, true).map_err(str::to_owned)
 }

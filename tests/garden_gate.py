@@ -1,4 +1,4 @@
-"""Run only against a disposable public Digital Garden Engine v0.2.0 checkout."""
+"""Run only against a disposable public Digital Garden Engine checkout with a human desktop reviewer."""
 from pathlib import Path
 import json
 import os
@@ -10,7 +10,7 @@ import tempfile
 
 def run(exe, engine, base):
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=engine, text=True).strip()
-    assert revision == "7027bd580bed53bb194167abec06c3f6e01c7206"
+    assert revision == "5eca6bd38eca83bba30a3ebeb957695da92278f9"
     root = base / "content"
     shutil.copytree(engine / "examples" / "content", root)
     subprocess.run(["git", "init", "--quiet"], cwd=root, check=True)
@@ -34,7 +34,9 @@ AUTOGENESIS_DRAFT_311B8
 """)
     assert call("validate_publication", **draft)["local_draft"]
     plan = call("propose_changes", source_id="garden", version="new", **draft)["plan_id"]
-    assert call("approve", plan_id=plan)["state"] == "approved"
+    print(f"Launch the desktop with WORKBENCH_AGENT={config} and review {plan}.")
+    input("After approving the draft in the desktop, press Enter: ")
+    assert call("inspect_plan", plan_id=plan)["state"] == "approved"
     assert call("execute_plan", plan_id=plan)["state"] == "completed"
     changed = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"],
                                       cwd=root, text=True).splitlines()
