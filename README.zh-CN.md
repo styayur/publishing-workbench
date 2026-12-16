@@ -1,5 +1,7 @@
 # Publishing Workbench
 
+[Autogenesis 候选版](docs/release-v0.3.0.md) · [MCP 配置、人工审核与迁移](docs/autogenesis.md)
+
 [English](README.md) · [v0.2.1 预发布下载](https://github.com/styayur/publishing-workbench/releases/tag/v0.2.1)
 
 轻量、本地优先的 CMS-agnostic 发布工作台。Tauri 2 + Rust + React / TypeScript。编辑或导入 Markdown / MDX / Canonical JSON，由能力声明和配置 schema 驱动扩展 GUI。

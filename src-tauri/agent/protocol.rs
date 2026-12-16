@@ -73,10 +73,28 @@ impl ServerHandler for Workbench {
         _: Option<PaginatedRequestParams>,
         _: Context,
     ) -> Result<ListToolsResult, ErrorData> {
-        let tools=TOOLS.iter().map(|(name,description,keys)|{
- let properties=keys.iter().map(|k|(k.to_string(),json!({"type":"string"}))).collect::<serde_json::Map<_,_>>();
- json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":keys,"additionalProperties":false},"outputSchema":{"type":"object","properties":{"data":{},"error":{"type":"object","required":["code"],"properties":{"code":{"type":"string"}}}},"oneOf":[{"required":["data"]},{"required":["error"]}]}})
- }).collect::<Vec<_>>();
+        let tools = TOOLS.iter().map(|&(name, description, keys)| {
+            let properties = keys.iter().map(|k|(k.to_string(),json!({"type":"string"}))).collect::<serde_json::Map<_,_>>();
+            let data = match name {
+                "discover_sources" | "list_connections" => json!({"type":"array","items":{"type":"string"}}),
+                "list_assets" | "search_assets" => json!({"type":"array","items":{"type":"object","required":["asset_id","source_id","version","kind","path","visibility","title","references","media"]}}),
+                "find_relations" => json!({"type":"object","required":["explicit","backlinks","inferred"]}),
+                "read_asset" => json!({"type":"object","required":["asset","untrusted_content"]}),
+                "get_schema" => json!({"type":"object","required":["path","required","kind"]}),
+                "propose_changes" => json!({"type":"object","required":["plan_id","diff"]}),
+                "validate_publication" => json!({"type":"object","required":["local_draft","target_gate"]}),
+                _ => json!({"type":"object","required":["plan_id","state","plan"]}),
+            };
+            json!({
+                "name":name, "description":description,
+                "inputSchema":{"type":"object","properties":properties,"required":keys,"additionalProperties":false},
+                "outputSchema":{
+                    "type":"object",
+                    "properties":{"data":data,"error":{"type":"object","required":["code"],"properties":{"code":{"type":"string"}}}},
+                    "oneOf":[{"required":["data"]},{"required":["error"]}]
+                }
+            })
+        }).collect::<Vec<_>>();
         model(json!({"tools":tools}))
     }
     async fn call_tool(

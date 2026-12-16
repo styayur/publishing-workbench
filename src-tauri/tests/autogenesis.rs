@@ -47,7 +47,7 @@ fn draft_lifecycle() {
         "approval_required"
     );
     assert_eq!(call("approve", id.clone())["state"], "approved");
-    let db = rusqlite::Connection::open(cfg.with_extension("sqlite3")).unwrap();
+    let db = rusqlite::Connection::open(cfg.with_extension("agent.sqlite3")).unwrap();
     db.execute("UPDATE plans SET state='writing'", []).unwrap();
     assert_eq!(call("resume_job", id.clone())["state"], "completed");
     assert_eq!(fs::read_to_string(a.join(path)).unwrap(), body);
@@ -99,5 +99,26 @@ fn filtered_connector() {
     assert_eq!(
         invoke(&cfg, "external", json!({"namespace":"broken"}))["error"]["code"],
         "disconnected"
+    );
+}
+
+#[test]
+fn legacy_journal_is_preserved() {
+    let temp = tempfile::tempdir().unwrap();
+    let journal = temp.path().join("workbench.sqlite3");
+    let cfg = temp.path().join("workbench.json");
+    fs::write(&cfg, r#"{"sources":{}}"#).unwrap();
+    let db = rusqlite::Connection::open(&journal).unwrap();
+    db.execute_batch(include_str!("../storage/001.sql"))
+        .unwrap();
+    db.execute_batch("PRAGMA user_version=1; INSERT INTO remote_mappings VALUES('article','git','demo.md',NULL,'sha','draft');").unwrap();
+    drop(db);
+    let original = fs::read(&journal).unwrap();
+    assert_eq!(invoke(&cfg, "list_assets", json!({})), json!([]));
+    assert_eq!(fs::read(&journal).unwrap(), original);
+    let store = publishing_workbench::storage::Store::open(journal).unwrap();
+    assert_eq!(
+        store.mapping("article", "git").unwrap().unwrap().remote_id,
+        "demo.md"
     );
 }

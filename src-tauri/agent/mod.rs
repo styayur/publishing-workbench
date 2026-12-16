@@ -245,7 +245,11 @@ pub fn config() -> Result<(Config, PathBuf)> {
             return Err("unsafe_root");
         }
     }
-    Ok((c, file.with_extension("sqlite3")))
+    let journal = file.with_extension("agent.sqlite3");
+    if journal == file || (journal.try_exists().check()? && !safe(&journal)) {
+        return Err("unsafe_path");
+    }
+    Ok((c, journal))
 }
 pub fn run(tool: &str, input: Value, operator: bool) -> Result<Value> {
     let (cfg, path) = config()?;
@@ -316,7 +320,7 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                     if !safe(root)
                         || !safe(&root.join("drafts"))
                         || !safe(&root.join("drafts/posts"))
-                        || dest.try_exists().check()? && !safe(&dest)
+                        || dest.symlink_metadata().is_ok() && !safe(&dest)
                     {
                         return Err("unsafe_path");
                     }
