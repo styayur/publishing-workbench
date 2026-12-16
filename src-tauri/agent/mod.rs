@@ -204,7 +204,7 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
         let mut files = BTreeMap::new();
         scan(root, root, &mut files)?;
         let mut prev = db
-            .prepare("SELECT meta FROM assets WHERE source=?")
+            .prepare("SELECT CASE WHEN json_type(meta,'$.tags') IS NULL THEN json_set(meta,'$.version','') ELSE meta END FROM assets WHERE source=?")
             .check()?
             .query_map([source], |r| r.get::<_, String>(0))
             .check()?

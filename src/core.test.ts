@@ -48,6 +48,12 @@ describe('v0.2 identity and garden frontmatter', () => {
     );
     expect(a.article_id).toBe(id);
     expect(a.cover).toBe('/garden-assets/example.png');
+    const garden = importContent(
+      '---\ntitle: Project\n# workbench article:' + id + '\n---\nBody',
+      false,
+    );
+    expect(garden.article_id).toBe(id);
+    expect(garden.body).toBe('Body');
   });
   it('preserves article identity when roundtripping exported JSON', () => {
     const a = importContent('# Title', false);
