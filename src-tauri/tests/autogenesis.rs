@@ -133,6 +133,25 @@ fn draft_lifecycle() {
         path
     );
     let version = publishing_workbench::storage::hash(body.as_bytes());
+    let hidden = json!({"plan_id":propose(&version,&format!("{body}hidden"))["plan_id"]});
+    fs::write(
+        a.join(path),
+        body.replace("status: draft", "status: private"),
+    )
+    .unwrap();
+    for tool in ["inspect_plan", "get_job_status"] {
+        for args in [&hidden, &id] {
+            assert_eq!(call(tool, args.clone()), json!({"error":{"code":"denied"}}));
+        }
+    }
+    assert_eq!(
+        publishing_workbench::agent::run("approve", hidden.clone(), true),
+        Err("denied")
+    );
+    fs::remove_file(a.join(path)).unwrap();
+    assert_eq!(call("inspect_plan", hidden)["error"]["code"], "denied");
+    assert_eq!(call("inspect_plan", id)["error"]["code"], "denied");
+    fs::write(a.join(path), body).unwrap();
     let stale = json!({"plan_id":propose(&version,&format!("{body}expired"))["plan_id"]});
     approve(stale.clone());
     db.execute("UPDATE draft_grants SET expires=0", []).unwrap();
