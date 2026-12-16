@@ -43,10 +43,38 @@ with socket.socket() as s:
     s.bind(('127.0.0.1',0))
     debug_port=s.getsockname()[1]
 env={**os.environ,'WORKBENCH_DATA_DIR':str(PROFILE_DIR),'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS':f'--remote-debugging-port={debug_port} --remote-debugging-address=127.0.0.1'}
+garden = PROFILE_DIR / 'synthetic-garden'
+source = garden / 'content'
+(source / 'published').mkdir(parents=True)
+(garden / 'engine.lock.json').write_text(json.dumps({'repository':'styayur/digital-garden-engine'}))
+(garden / 'site.config.ts').write_text('export default {url:"https://garden.invalid"}')
+# Isolate executable ancestors as well as the working directory for discovery.
+import shutil
+binary = PROFILE_DIR / 'app/bin/windows/release/publishing-workbench.exe'
+binary.parent.mkdir(parents=True)
+shutil.copy2(ROOT/'src-tauri/target/release/publishing-workbench.exe',binary)
+(source / 'drafts/posts').mkdir(parents=True)
+config = PROFILE_DIR / 'agent.json'
+config.write_text(json.dumps({'sources':{'demo':str(source)}}), encoding='utf8')
+env['WORKBENCH_AGENT'] = str(config)
+def agent(tool, **args):
+    return json.loads(subprocess.check_output([ROOT/'src-tauri/target/release/workbench-agent.exe',
+                                               tool, json.dumps(args)], env=env, text=True))
+plan = agent('propose_changes', source_id='demo', version='new', path='drafts/posts/native.md',
+             body="""---
+title: Native
+slug: native
+date: 2026-12-16
+status: draft
+description: Test
+tags: []
+---
+NATIVE_DRAFT_TEST
+""")
 startup=subprocess.STARTUPINFO()
 startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
 startup.wShowWindow=0
-process=subprocess.Popen([str(ROOT/'src-tauri/target/release/publishing-workbench.exe')],env=env,startupinfo=startup)
+process=subprocess.Popen([str(binary)],cwd=PROFILE_DIR/'app',env=env,startupinfo=startup)
 try:
     for _ in range(100):
         if process.poll() is not None:
@@ -83,7 +111,7 @@ try:
         second=page.evaluate("v=>window.__TAURI_INTERNALS__.invoke('import_file',v)",{'path':str(source),'content':local})
         assert first['article_id']==second['article_id']
         gardens=page.evaluate("()=>window.__TAURI_INTERNALS__.invoke('detect_gardens')")
-        assert any('styayur.co.uk' in g['label'] for g in gardens),gardens
+        assert any(g['label']=='https://garden.invalid' and Path(g['config']['repository_path'])==garden for g in gardens),gardens
         page.get_by_role('button',name='Extensions',exact=True).click()
         generic=page.locator('section.extension').filter(has=page.get_by_role('heading',name='Generic REST v0.2.1'))
         generic.get_by_label('Update endpoint（可选，{{remote_id}}）').fill(f'http://127.0.0.1:{server.server_port}/articles/{{{{remote_id}}}}')
@@ -130,6 +158,15 @@ try:
         (ROOT/'test-results').mkdir(exist_ok=True)
         page.screenshot(path=str(ROOT/'test-results/native-publish.png'),full_page=True)
         print('Native smoke passed: release startup, real IPC, content persistence, Rust HTML preview, schema config, HEAD connection, REST draft request, create → update mapping, SQLite journal, no credential fields on disk')
+        page.get_by_role('button', name='Agent', exact=True).click()
+        page.get_by_text('刷新任务与资产').click()
+        page.get_by_text('pending · '+plan['plan_id']).click()
+        expect(page.locator('pre')).to_contain_text('+NATIVE_DRAFT_TEST')
+        page.get_by_text('批准此草稿').click()
+        expect(page.get_by_text('approved · '+plan['plan_id'])).to_be_visible()
+        assert agent('execute_plan', plan_id=plan['plan_id'])['state']=='completed'
+        assert 'NATIVE_DRAFT_TEST' in (garden/'content/drafts/posts/native.md').read_text()
+        print('Agent desktop diff, approval and CLI execution passed')
         browser.close()
 finally:
     process.terminate()

@@ -494,8 +494,19 @@ pub fn run() {
             cancel_job,
             reconcile_asset,
             publication_state,
+            agent_review,
             detect_gardens
         ])
         .run(tauri::generate_context!())
         .expect("启动 Publishing Workbench 失败");
+}
+
+#[tauri::command]
+fn agent_review(action: String, plan_id: Option<String>) -> std::result::Result<Value, String> {
+    let args = match action.as_str() {
+        "review_queue" | "list_assets" | "list_connections" => serde_json::json!({}),
+        "approve" | "cancel_job" | "inspect_plan" => serde_json::json!({"plan_id":plan_id}),
+        _ => return Err("denied".into()),
+    };
+    crate::agent::run(&action, args, true).map_err(str::to_owned)
 }

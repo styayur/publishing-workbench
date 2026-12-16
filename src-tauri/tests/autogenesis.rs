@@ -1,0 +1,124 @@
+use serde_json::{json, Value};
+use std::{fs, path::Path, process::Command};
+const EXE: &str = env!("CARGO_BIN_EXE_workbench-agent");
+fn invoke(config: &Path, tool: &str, args: Value) -> Value {
+    let r = Command::new(EXE)
+        .env("WORKBENCH_AGENT", config)
+        .args([tool, &args.to_string()])
+        .output()
+        .unwrap();
+    serde_json::from_slice(&r.stdout).unwrap()
+}
+#[test]
+fn draft_lifecycle() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path();
+    let a = base.join("a");
+    let b = base.join("b");
+    fs::create_dir_all(a.join("drafts/posts")).unwrap();
+    fs::create_dir(&b).unwrap();
+    fs::write(a.join("x.md"), "shared [ref](y.md)").unwrap();
+    fs::write(a.join("y.md"), "hello").unwrap();
+    fs::write(b.join("two.mdx"), "shared").unwrap();
+    fs::write(b.join("private.md"), "---\nstatus: private\n---\nshared").unwrap();
+    let cfg = base.join("agent.json");
+    fs::write(&cfg, json!({"sources":{"a":a,"b":b}}).to_string()).unwrap();
+    let call = |name, input| invoke(&cfg, name, input);
+    let hits = call("search_assets", json!({"query":"shared"}));
+    assert_eq!(hits.as_array().unwrap().len(), 2);
+    let asset = &hits[0];
+    assert_eq!(asset["source_id"], "a");
+    fs::rename(a.join("x.md"), a.join("moved.md")).unwrap();
+    let data = call("read_asset", json!({"asset_id":asset["asset_id"]}));
+    assert_eq!(data["asset"]["path"], "moved.md");
+    let path = "drafts/posts/demo.md";
+    let body="---\nstatus: draft\ntitle: Demo\nslug: demo\ndate: 2026-01-01\ndescription: Example\ntags: []\n---\nCanary\n";
+    let propose = |version: &str, text: &str| {
+        call(
+            "propose_changes",
+            json!({"source_id":"a","path":path,"body":text,"version":version}),
+        )
+    };
+    let new = propose("new", body);
+    assert!(new["diff"].as_str().unwrap().contains("+Canary"));
+    let id = json!({"plan_id":new["plan_id"]});
+    assert_eq!(
+        call("execute_plan", id.clone())["error"]["code"],
+        "approval_required"
+    );
+    assert_eq!(call("approve", id.clone())["state"], "approved");
+    let db = rusqlite::Connection::open(cfg.with_extension("agent.sqlite3")).unwrap();
+    db.execute("UPDATE plans SET state='writing'", []).unwrap();
+    assert_eq!(call("resume_job", id.clone())["state"], "completed");
+    assert_eq!(fs::read_to_string(a.join(path)).unwrap(), body);
+    let version = publishing_workbench::storage::hash(body.as_bytes());
+    let mut plans = vec![];
+    for suffix in ["first", "second"] {
+        let p = propose(&version, &format!("{body}{suffix}"));
+        let args = json!({"plan_id":p["plan_id"]});
+        assert_eq!(call("approve", args.clone())["state"], "approved");
+        plans.push(args);
+    }
+    assert_eq!(call("execute_plan", plans[0].clone())["state"], "completed");
+    assert_eq!(
+        call("execute_plan", plans[1].clone())["error"]["code"],
+        "conflict"
+    );
+    for tool in ["delete", "publish"] {
+        assert_eq!(call(tool, json!({}))["error"]["code"], "denied");
+    }
+    for path in [
+        "../escape.md",
+        "drafts/posts/../demo.md",
+        "published/posts/demo.md",
+    ] {
+        assert!(
+            call("validate_publication", json!({"path":path,"body":body}))
+                .get("error")
+                .is_some()
+        );
+    }
+}
+#[test]
+fn filtered_connector() {
+    let temp = tempfile::tempdir().unwrap();
+    let cfg = temp.path().join("client.json");
+    fs::write(&cfg,json!({"sources":{},"connections":{"mock":{"program":EXE,"args":["serve"],"allow":["list_assets"]},"broken":{"program":EXE,"args":["exit"],"allow":[]}}}).to_string()).unwrap();
+    assert_eq!(
+        invoke(&cfg, "external", json!({"namespace":"mock"})),
+        json!(["mock.list_assets"])
+    );
+    assert_eq!(
+        invoke(
+            &cfg,
+            "external",
+            json!({"namespace":"mock","tool":"mock.execute_plan"})
+        )["error"]["code"],
+        "denied"
+    );
+    assert_eq!(
+        invoke(&cfg, "external", json!({"namespace":"broken"}))["error"]["code"],
+        "disconnected"
+    );
+}
+
+#[test]
+fn legacy_journal_is_preserved() {
+    let temp = tempfile::tempdir().unwrap();
+    let journal = temp.path().join("workbench.sqlite3");
+    let cfg = temp.path().join("workbench.json");
+    fs::write(&cfg, r#"{"sources":{}}"#).unwrap();
+    let db = rusqlite::Connection::open(&journal).unwrap();
+    db.execute_batch(include_str!("../storage/001.sql"))
+        .unwrap();
+    db.execute_batch("PRAGMA user_version=1; INSERT INTO remote_mappings VALUES('article','git','demo.md',NULL,'sha','draft');").unwrap();
+    drop(db);
+    let original = fs::read(&journal).unwrap();
+    assert_eq!(invoke(&cfg, "list_assets", json!({})), json!([]));
+    assert_eq!(fs::read(&journal).unwrap(), original);
+    let store = publishing_workbench::storage::Store::open(journal).unwrap();
+    assert_eq!(
+        store.mapping("article", "git").unwrap().unwrap().remote_id,
+        "demo.md"
+    );
+}
