@@ -142,6 +142,11 @@ ATELIER_PROOF_ONE
             assert "ATELIER_PROOF_ONE" in preview["rendered"] and not published.exists()
             stale = target/"content/drafts/changed.txt"
             stale.write_text("changed")
+            assert gate(plan, preview) == "git_dirty" and not published.exists()
+            # An ignored file passes the clean-worktree check, but must still
+            # invalidate the confirmation through the projection fingerprint.
+            with (target/".git/info/exclude").open("a") as exclude:
+                exclude.write("\n/content/drafts/changed.txt\n")
             assert gate(plan, preview) == "conflict" and not published.exists()
             stale.unlink()
             assert gate(plan, dict(preview, confirmation="invalid")) == "conflict"
@@ -163,6 +168,10 @@ ATELIER_PROOF_ONE
             update = agent("propose_changes", source_id="demo", version=version, path=path,
                            body=body+"\nATELIER_PROOF_TWO\n")
             approve(update)
+            # Automatic commits are off. Record the reviewed first write
+            # locally before the next preflight requires a clean checkout.
+            git(target, "add", "content/published/posts/atelier-proof.md")
+            git(target, "commit", "-qm", "reviewed first edition")
             second = gate(update)
             assert "ATELIER_PROOF_TWO" in second["rendered"]
             assert "ATELIER_PROOF_TWO" not in published.read_text()

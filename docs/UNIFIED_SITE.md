@@ -58,7 +58,10 @@ artifact audit success, and emit `writing/<slug>/index.html` for a plain Agent
 post. The trusted engine receives a temporary copy of the entire content tree,
 including ignored files. It must handle those files privately. Only a sanitized
 reading view of the exported page reaches the desktop. A changed projection
-requires another preview and grant. This check excludes any deployment-only
+requires another preview and grant. After a successful write, review the local
+diff and commit it locally before previewing the next revision. The preflight
+requires a clean working tree even when the previous write was yours.
+This check excludes any deployment-only
 mounts. Run the site's independent production-equivalent checks in isolation too.
 
 The ordinary desktop publisher checks changes under `content/published/` when
