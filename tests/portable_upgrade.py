@@ -96,5 +96,7 @@ def run(old, new, base):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as tmp:
-        run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(tmp))
+    # Preserve both sets for inspection. WebView2 may still hold its own cache after exit.
+    tmp = Path(tempfile.mkdtemp(prefix="atelier-upgrade-"))
+    print("Isolated upgrade evidence", tmp)
+    run(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), tmp)

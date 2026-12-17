@@ -1,6 +1,7 @@
 """Windows release WebView2 + real Tauri IPC + Rust HTTP smoke test.
 Supply a disposable, trusted rhizomaybor checkout with npm ci completed for full acceptance.
-Without one, require a closed gate instead of reporting publication success.
+Optional second path contains only public HTML files named en-example.html, zh-example.html, etc.
+Without an engine, require a closed gate instead of reporting publication success.
 Requires Python Playwright and a fresh application profile. No cloud requests.
 The test saves a temporary local REST destination, then resets only its own profile.
 """
@@ -65,7 +66,14 @@ binary.parent.mkdir(parents=True)
 shutil.copy2(binaries/'publishing-workbench.exe',binary)
 (source / 'drafts/posts').mkdir(parents=True)
 config = PROFILE_DIR / 'agent.json'
-config.write_text(json.dumps({'sources':{'demo':str(source)}}), encoding='utf8')
+sources={'demo':str(source)}
+samples=[]
+if len(sys.argv)>2:
+    from public_corpus import project
+    snapshot=PROFILE_DIR/'public-snapshot'
+    samples=project(Path(sys.argv[2]),snapshot)
+    sources['research']=str(snapshot)
+config.write_text(json.dumps({'sources':sources}), encoding='utf8')
 env['WORKBENCH_AGENT'] = str(config)
 def agent(tool, **args):
     return json.loads(subprocess.check_output([binaries/'workbench-agent.exe',
@@ -193,6 +201,14 @@ try:
         if engine:
             assert subprocess.check_output(['git','rev-parse','HEAD'],text=True,cwd=engine).strip()=='5eca6bd38eca83bba30a3ebeb957695da92278f9'
             shutil.copytree(engine/'examples/content',target/'content')
+            if samples:
+                for slug in samples:
+                    rel=Path('published/posts')/(slug+'.md')
+                    assert not (target/'content'/rel).exists()
+                    shutil.copy2(snapshot/rel,target/'content'/rel)
+                catalog=agent('search_assets',query='Public archive',source_id='research')
+                assert sorted(Path(a['path']).stem for a in catalog)==sorted(samples)
+                print('Authorized corpus search',len(catalog))
             subprocess.run(['git','add','content'],cwd=target,check=True)
         (target/'.keep').touch()
         subprocess.run(['git','add','.keep'],cwd=target,check=True)
@@ -339,6 +355,13 @@ try:
         assert dest.read_text(encoding='utf8')==revision
         assert not errors,errors
         print('Desktop search, human revision, independent approval and agent continuation passed')
+        page.get_by_text('从 Editor 创建独立草稿',exact=False).click()
+        page.get_by_label('授权来源').select_option(label='demo')
+        page.once('dialog', lambda d: d.accept())
+        page.get_by_text('创建草稿提案').click()
+        expect(page.locator('article pre')).to_contain_text('Updated through the same mapping')
+        assert not (garden/'content/drafts/posts/one-story-many-destinations.md').exists()
+        print('Explicit Editor handoff pending only')
         browser.close()
         if engine:
             subprocess.run([node,'scripts/build-public.mjs','--source',target/'content'],cwd=engine,check=True,
@@ -346,6 +369,10 @@ try:
             html=(engine/'out/writing/native/index.html').read_text(encoding='utf8')
             assert 'NATIVE_DRAFT_TEST' in html and '/writing/building-a-garden' in html
             assert (engine/'out/garden-assets/leaf.svg').read_bytes()==(target/'content/published/assets/leaf.svg').read_bytes()
+            for slug in samples:
+                exported=engine/'out/writing'/slug/'index.html'
+                assert exported.is_file() and exported.stat().st_size>0
+            print('Public snapshot pages rendered',len(samples))
             print('Rendered article, internal link and existing published SVG verified')
 finally:
     process.terminate()
