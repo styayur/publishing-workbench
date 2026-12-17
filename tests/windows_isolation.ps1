@@ -1,6 +1,6 @@
 # Disposable Windows CI runner only. No repository or account data enters the fixture.
 $ErrorActionPreference = 'Stop'
-if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or !$IsWindows) { throw 'Hosted Windows runner required' }
+if ($env:RUNNER_KIND -ne 'github-hosted' -or !$IsWindows) { throw 'Hosted Windows runner required' }
 $base = Join-Path $env:PUBLIC ("workbench-" + [guid]::NewGuid())
 $vault = Join-Path $base 'operator'
 $content = Join-Path $vault 'content'

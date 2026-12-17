@@ -25,6 +25,7 @@ pub struct ReliablePublishing {
     pub registry: Registry,
     pub store: Arc<Store>,
     gate: tokio::sync::Mutex<()>,
+    desktop_gate: bool,
 }
 impl ReliablePublishing {
     pub fn new(store: Arc<Store>) -> Self {
@@ -35,6 +36,14 @@ impl ReliablePublishing {
             registry,
             store,
             gate: tokio::sync::Mutex::new(()),
+            desktop_gate: false,
+        }
+    }
+    #[cfg(feature = "desktop")]
+    pub(crate) fn for_desktop(store: Arc<Store>) -> Self {
+        Self {
+            desktop_gate: true,
+            ..Self::new(store)
         }
     }
     pub fn target_id(p: &dyn Publisher, cfg: &Config) -> String {
@@ -504,11 +513,21 @@ impl ReliablePublishing {
             }
             if j.steps[3].status != "success" {
                 self.checkpoint(j, 3, "running", "正在提交远端")?;
+                let mut execution = cfg.clone();
+                if self.desktop_gate
+                    && j.extension_id == "git-content"
+                    && cfg
+                        .get("profile")
+                        .and_then(|v| v.as_str())
+                        .is_none_or(|v| v.is_empty() || v == "Digital Garden Engine")
+                {
+                    execution.insert("_desktop_gate".into(), json!(true));
+                }
                 match publisher
                     .execute(
                         remote_action,
                         p,
-                        cfg,
+                        &execution,
                         j.asset_directory.as_deref().map(Path::new),
                         mapping.as_ref().map(|m| m.remote_id.as_str()),
                     )

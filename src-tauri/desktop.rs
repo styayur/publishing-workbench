@@ -317,6 +317,7 @@ async fn dispatch(
     state: tauri::State<'_, State>,
 ) -> Result<PublishJob> {
     content.ensure_id();
+    content.metadata.remove("_garden_gate");
     let cfg = state.config(&id)?;
     let mut directory = state
         .workspace
@@ -487,7 +488,7 @@ pub fn run() {
             };
             workspace.content.ensure_id();
             let state = State {
-                reliable: ReliablePublishing::new(store.clone()),
+                reliable: ReliablePublishing::for_desktop(store.clone()),
                 store,
                 preview_key: uuid::Uuid::new_v4().to_string(),
                 workspace: Mutex::new(workspace.clone()),
@@ -580,7 +581,51 @@ async fn garden_publication(
     publisher.test_connection(&cfg).await?;
     let target = publisher.target_identity(&cfg);
     let document = crate::extensions::git_content::document(&content, &cfg, "published")?;
-    let at = issued.unwrap_or_else(now);
+    // Garden parses .md through MDX. Refuse executable syntax in agent
+    // proposals before any build, including before the operator sees a preview.
+    if content.body.contains(['<', '{'])
+        || content.body.lines().any(|line| {
+            let s = line.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+            s.starts_with("import") || s.starts_with("export")
+        })
+    {
+        return Err(Error::new(
+            "garden_unsafe",
+            "请使用不含 JSX、表达式和模块语句的 Markdown。",
+        ));
+    }
+    let target_id = ReliablePublishing::target_id(publisher.as_ref(), &cfg);
+    let old = state
+        .store
+        .mapping(&content.article_id, &target_id)?
+        .filter(|m| m.status != "deleted");
+    let previous = old.as_ref().map(|m| m.remote_id.clone());
+    let root = std::path::PathBuf::from(target["repository_path"].as_str().ok_or_else(invalid)?);
+    let slug = content.slug.clone();
+    let candidate = document.clone();
+    let build = confirmation.is_none();
+    if !build && issued.is_none_or(|t| !(0..300).contains(&now().saturating_sub(t))) {
+        return Err(invalid());
+    }
+    let (input, output) = tokio::task::spawn_blocking(move || {
+        crate::extensions::git_content::gate::preview(
+            &root,
+            &slug,
+            &candidate,
+            previous.as_deref(),
+            build,
+        )
+    })
+    .await
+    .map_err(|_| Error::new("garden_build", "构建已中断"))??;
+    let (at, artifact) = match (&confirmation, output) {
+        (None, Some(page)) => (now(), page),
+        (Some(token), None) => (
+            issued.ok_or_else(invalid)?,
+            token.split_once('.').ok_or_else(invalid)?.0.to_owned(),
+        ),
+        _ => return Err(invalid()),
+    };
     let digest = hash(
         json!([
             state.preview_key,
@@ -590,22 +635,27 @@ async fn garden_publication(
             cfg,
             document,
             "publish",
+            old,
+            input,
+            artifact,
             at
         ])
         .to_string()
         .as_bytes(),
     );
+    let confirmation_key = format!("{artifact}.{digest}");
     let Some(token) = confirmation else {
         return Ok(
-            json!({"target":target["repository_path"],"document":document,"confirmation":digest,"issued":at}),
+            json!({"target":target["repository_path"],"document":document,"confirmation":confirmation_key,"issued":at,"artifact":artifact}),
         );
     };
-    if token != digest || !(0..300).contains(&now().saturating_sub(at)) {
+    if token != confirmation_key || !(0..300).contains(&now().saturating_sub(at)) {
         return Err(invalid());
     }
     content
         .metadata
         .insert("workbench_revision".into(), source["revision"].clone());
+    content.metadata.insert("_garden_gate".into(),json!({"plan":plan_id,"input":input,"artifact":artifact,"issued":at,"engine":crate::extensions::git_content::gate::ENGINE}));
     let job = state.reliable.publish_plan(&plan_id, content, &cfg).await?;
     Ok(json!({"status":job.status,"error":job.error,"receipt":job.receipt,"target":job.target_id}))
 }

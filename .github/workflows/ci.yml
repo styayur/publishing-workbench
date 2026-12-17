@@ -32,9 +32,11 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: reliable-integration-runner
-          path: src-tauri/target/debug/deps/reliable-*.exe
+          path: src-tauri/target/debug/**/reliable-*.exe
           if-no-files-found: error
       - name: Verify journal ACLs with a second Windows identity
+        env:
+          RUNNER_KIND: ${{ runner.environment }}
         run: ./tests/windows_isolation.ps1
       - run: npm test
       - run: npm run lint

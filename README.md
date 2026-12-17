@@ -1,12 +1,12 @@
 # Publishing Workbench
 
-[Confluence release notes](docs/release-v0.3.1.md) · [Operator guide](docs/confluence.md) · [Autogenesis candidate](docs/release-v0.3.0.md) · [MCP setup, operator review and migration](docs/autogenesis.md)
+[Confluence release notes](docs/release-v0.3.2.md) · [Operator guide](docs/confluence.md) · [Autogenesis candidate](docs/release-v0.3.0.md) · [MCP setup, operator review and migration](docs/autogenesis.md)
 
 A local-first desktop workbench for editing Markdown/MDX and publishing through configured CMS or Git content adapters.
 
 [简体中文](README.zh-CN.md) · [v0.2.1 prerelease](https://github.com/styayur/publishing-workbench/releases/tag/v0.2.1) · [Release notes](docs/release-v0.2.1.md)
 
-**Alpha / MVP preview.** v0.2.1 is a published prerelease, not a stable release. The Tauri 2, Rust and React/TypeScript app keeps a SQLite publishing journal, remote mappings and asset receipts locally. It has no account system, cloud database or production deployment client. Later default-branch changes are not automatically included in the download.
+See the [Confluence operator guide](docs/confluence.md) before enabling Digital Garden publication. The Tauri 2, Rust and React/TypeScript app keeps a SQLite publishing journal, remote mappings and asset receipts locally. It has no account system, cloud database or production deployment client. Later default-branch changes are not automatically included in the download.
 
 ![Publishing Workbench v0.2.1 on Windows, previewing headings, a list and a quotation from the built-in example article](docs/assets/desktop-preview-v0.2.1.png)
 
@@ -14,7 +14,7 @@ Actual native desktop preview using built-in example data; this image does not p
 
 ## Quick start
 
-For Windows, download the portable EXE/ZIP from the [v0.2.1 prerelease](https://github.com/styayur/publishing-workbench/releases/tag/v0.2.1), verify the supplied checksums and extract before running. There is no installer, signature or automatic updater.
+For Windows, download the portable EXE/ZIP from the [release page](https://github.com/styayur/publishing-workbench/releases), verify the supplied checksums and extract before running. There is no installer, signature or automatic updater.
 
 To develop from source, install Node.js 22+, stable Rust and Git. Windows also needs Microsoft C++ Build Tools and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for platform dependencies; only Windows native execution has been verified for this preview.
 
