@@ -29,7 +29,7 @@ $asset = & $agent read_asset (@{asset_id=$assets.asset_id}|ConvertTo-Json -Compr
 if ($asset.error.code -ne 'not_found' -or $asset.untrusted_content) { throw 'Asset visible after revocation' }
 $paths = @($draft,$env:WORKBENCH_AGENT,"$vault\review.agent.sqlite3")
 foreach ($path in $paths) { if (![IO.File]::ReadAllBytes($path).Length) { throw 'Operator read failed' } }
-# Check DACL enforcement under an actual second Windows account in a child process.
+# Check DACL enforcement under an actual second Windows account with an independent Windows logon token.
 $name = 'wb' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N')+'!aA9') -AsPlainText -Force
 $user = New-LocalUser -Name $name -Password $password
@@ -37,20 +37,39 @@ try {
     if ($user.SID.Value -notin (Get-LocalGroupMember -SID 'S-1-5-32-545').SID.Value) {
         Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
     }
-    $credentials = [pscredential]::new("$env:COMPUTERNAME\$name",$password)
-    $probe = @'
-$ErrorActionPreference='Stop'
-if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne 'EXPECTED_SID') {exit 2}
-if ([IO.File]::ReadAllText('control') -ne 'public') {exit 3}
-foreach($file in 'operator\content\drafts\posts\sample.md','operator\review.json','operator\review.agent.sqlite3') {
-    try { [void][IO.File]::ReadAllBytes($file); exit 4 }
-    catch [System.UnauthorizedAccessException] { continue }
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+using Microsoft.Win32.SafeHandles;
+public static class RestrictedProbe {
+    [DllImport("advapi32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern bool LogonUser(string name, string domain, string password,
+        int logonType, int provider, out SafeAccessTokenHandle token);
+    public static void Check(string name, string password, string sid, string control, string[] paths) {
+        SafeAccessTokenHandle token;
+        if (!LogonUser(name, ".", password, 2, 0, out token))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        using (token) {
+            WindowsIdentity.RunImpersonated(token, () => {
+                using (var current = WindowsIdentity.GetCurrent()) {
+                    if (current.User.Value != sid) throw new Exception("Unexpected account");
+                }
+                if (File.ReadAllText(control) != "public") throw new Exception("Control failed");
+                foreach (string file in paths) {
+                    try { File.ReadAllBytes(file); }
+                    catch (UnauthorizedAccessException) { continue; }
+                    throw new Exception("Unexpected restricted read");
+                }
+            });
+        }
+    }
 }
-exit 0
 '@
-    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe.Replace('EXPECTED_SID',$user.SID.Value)))
-    $child = Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -Credential $credentials -WorkingDirectory $base -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand',$encoded
-    if ($child.ExitCode -ne 0) { throw "Restricted read probe failed ($($child.ExitCode))" }
+    $credentials = [pscredential]::new($name,$password)
+    [RestrictedProbe]::Check($name,$credentials.GetNetworkCredential().Password,$user.SID.Value,"$base\control",$paths)
     Write-Output 'Verified source revocation, operator reads and independent Windows SID denied draft, configuration and SQLite access. Public control readable.'
 } finally {
     Remove-LocalUser -SID $user.SID
