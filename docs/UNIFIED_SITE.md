@@ -29,10 +29,53 @@ changes, differing revisions and alternate-extension duplicates fail closed.
 The site publication gate and CI remain responsible for public deployment;
 Workbench never deploys an Admin/API server.
 
-For a real private site checkout integration, set `WORKBENCH_SITE_E2E_ROOT` to a
+For a legacy six-kind checkout integration, set `WORKBENCH_SITE_E2E_ROOT` to a
 clean committed unified-site repository and run the ignored integration test with
 `cargo test --manifest-path src-tauri/Cargo.toml --test reliable unified_site_checkout -- --ignored`.
 The test clones locally without hardlinks into a temporary directory, does not
 push, and does not modify the supplied checkout. Its disposable baseline removes
 existing About/Now only inside that temporary clone, so singleton creation can
 be checked without adopting a user's manual page.
+
+## Static Writing builds (v0.4.1)
+
+Use two separate directories. The destination is a clean content checkout. The
+engine is a disposable, independently reviewed Git checkout with Node 22 and
+dependencies installed from the committed npm lock. Review its code and pin
+the trusted commit **before** accepting input. Never run a contributed checkout
+as an engine. The builder runs as your user and is not an OS sandbox.
+
+Set these environment variables before launching the desktop.
+
+- `WORKBENCH_UNIFIED_ENGINE` is the absolute path to the trusted checkout.
+- `WORKBENCH_UNIFIED_REVISION` is its approved 40-character lowercase Git SHA.
+- `WORKBENCH_GARDEN_NODE` is the absolute path to the Node executable.
+
+Use Unified Site, Writing, the default paths and both automatic Git actions off.
+The engine must support `node scripts/build-static.mjs --source <content>
+--output-dir .build/<temporary>/export`, report static build, link check and
+artifact audit success, and emit `writing/<slug>/index.html` for a plain Agent
+post. The trusted engine receives a temporary copy of the entire content tree,
+including ignored files. It must handle those files privately. Only a sanitized
+reading view of the exported page reaches the desktop. A changed projection
+requires another preview and grant. After a successful write, review the local
+diff and commit it locally before previewing the next revision. The preflight
+requires a clean working tree even when the previous write was yours.
+This check excludes any deployment-only
+mounts. Run the site's independent production-equivalent checks in isolation too.
+
+The ordinary desktop publisher checks changes under `content/published/` when
+a static builder is present in the target or an independent engine is configured.
+It only executes code from the configured engine. Older Unified Site targets
+without this contract retain their previous manual workflow. Agent publication
+always requires a build. Edition metadata belongs in the editor's metadata JSON.
+The engine decides which language codes, identifiers and routes it accepts.
+
+For opt-in Windows acceptance, use a disposable engine **without remotes**, a
+restricted temporary directory and a credential-free environment. Set the above
+variables and `WORKBENCH_TEST_BIN` to the folder containing both executables.
+Run `python tests/unified_native.py` with Python Playwright available. The test
+clones the engine locally, disconnects the clone, checks a broken link, confirms
+a synthetic article through WebView2 and updates the same mapping. Treat the
+temporary profile, clone and any diagnostics as confidential and remove the
+temporary directory after verification. Never run this test against production.

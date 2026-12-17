@@ -1,6 +1,6 @@
 # Publishing Workbench
 
-[Atelier 工坊 · 写作、协作与迁移](docs/release-v0.4.0.md)
+[v0.4.1 · 统一站点构建预览与双语文章回写](docs/release-v0.4.1.md) · [Atelier 工坊 · 写作、协作与迁移](docs/release-v0.4.0.md)
 
 [Autogenesis 候选版](docs/release-v0.3.0.md) · [MCP 配置、人工审核与迁移](docs/autogenesis.md)
 

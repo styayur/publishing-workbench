@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(crate) const ENGINE: &str = "5eca6bd38eca83bba30a3ebeb957695da92278f9";
+const ENGINE: &str = "5eca6bd38eca83bba30a3ebeb957695da92278f9";
 
 fn invalid() -> Error {
     Error::new(
@@ -84,7 +84,29 @@ fn copy_tree(
     Ok(())
 }
 
+// Only the operator can select executable code. Never discover a builder from the target.
+fn revision(unified: bool) -> Result<String> {
+    if !unified {
+        return Ok(ENGINE.into());
+    }
+    env::var("WORKBENCH_UNIFIED_REVISION")
+        .ok()
+        .filter(|s| {
+            s.len() == 40
+                && s.bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        })
+        .ok_or_else(|| {
+            Error::new(
+                "garden_setup",
+                "请设置 WORKBENCH_UNIFIED_REVISION 为可信引擎的完整 Git 提交号。",
+            )
+        })
+}
+
 struct Projection {
+    unified: bool,
+    revision: String,
     tmp: tempfile::TempDir,
     engine: PathBuf,
     node: PathBuf,
@@ -92,8 +114,13 @@ struct Projection {
     _lock: fs::File,
 }
 impl Projection {
-    fn new(root: &Path, changes: &[Change]) -> Result<Self> {
-        let engine = configured("WORKBENCH_GARDEN_ENGINE")?;
+    fn new(root: &Path, changes: &[Change], unified: bool) -> Result<Self> {
+        let engine = configured(if unified {
+            "WORKBENCH_UNIFIED_ENGINE"
+        } else {
+            "WORKBENCH_GARDEN_ENGINE"
+        })?;
+        let revision = revision(unified)?;
         let node = configured("WORKBENCH_GARDEN_NODE")?;
         let root = io(root.canonicalize())?;
         let tmp = io(tempfile::tempdir())?;
@@ -113,7 +140,7 @@ impl Projection {
             .open(engine.join(".git/workbench-build.lock")))?;
         fs2::FileExt::try_lock_exclusive(&lock)
             .map_err(|_| Error::new("garden_busy", "数字花园正在构建，请稍后重试。"))?;
-        if git(&engine, &["rev-parse", "HEAD"])?.trim() != ENGINE
+        if git(&engine, &["rev-parse", "HEAD"])?.trim() != revision
             || !git(
                 &engine,
                 &["status", "--porcelain", "--untracked-files=normal"],
@@ -127,30 +154,42 @@ impl Projection {
         }
         // Track npm's installed tree as well as the committed lock. Installation remains trusted.
         let installed = engine.join("node_modules/.package-lock.json");
-        let next = engine.join("node_modules/next/package.json");
+
         let dependencies = || {
             Error::new(
                 "garden_dependencies",
-                "请在独立引擎运行 npm ci，并检查 Next.js 与锁文件。",
+                "请在独立引擎运行 npm ci，并核对依赖与锁文件。",
             )
         };
         let packages: serde_json::Value = serde_json::from_slice(
             &fs::read(engine.join("package-lock.json")).map_err(|_| dependencies())?,
         )
         .map_err(|_| dependencies())?;
-        let manifest: serde_json::Value =
-            serde_json::from_slice(&fs::read(next).map_err(|_| dependencies())?)
-                .map_err(|_| dependencies())?;
-        let version = packages["packages"]["node_modules/next"]["version"]
-            .as_str()
-            .ok_or_else(dependencies)?;
         let inventory = fs::read(installed).map_err(|_| dependencies())?;
         let tree: serde_json::Value =
             serde_json::from_slice(&inventory).map_err(|_| dependencies())?;
-        if manifest["version"] != version
-            || tree["packages"]["node_modules/next"]["version"] != version
-        {
-            return Err(dependencies());
+        let mut required = vec!["next"];
+        if unified {
+            let deps = packages["packages"][""]["dependencies"]
+                .as_object()
+                .ok_or_else(dependencies)?;
+            if deps.is_empty() {
+                return Err(dependencies());
+            }
+            required = deps.keys().map(String::as_str).collect();
+        }
+        for name in required {
+            let key = format!("node_modules/{name}");
+            let version = packages["packages"][&key]["version"]
+                .as_str()
+                .ok_or_else(dependencies)?;
+            let manifest: serde_json::Value = serde_json::from_slice(
+                &fs::read(engine.join(&key).join("package.json")).map_err(|_| dependencies())?,
+            )
+            .map_err(|_| dependencies())?;
+            if manifest["version"] != version || tree["packages"][&key]["version"] != version {
+                return Err(dependencies());
+            }
         }
         let input = tmp.path().join("content");
         io(fs::create_dir(&input))?;
@@ -174,7 +213,11 @@ impl Projection {
         // Include ignored content, the target commit and the actual runtime. No file contents enter logs.
         let fingerprint = hash(
             json!([
-                ENGINE,
+                if unified {
+                    format!("static:{revision}")
+                } else {
+                    revision.clone()
+                },
                 hash(&inventory),
                 engine,
                 node,
@@ -187,6 +230,8 @@ impl Projection {
             .as_bytes(),
         );
         Ok(Self {
+            unified,
+            revision,
             tmp,
             engine,
             node,
@@ -196,7 +241,29 @@ impl Projection {
     }
 
     fn build(&self, slug: Option<&str>) -> Result<Export> {
-        let output = self.tmp.path().join("export");
+        // The static builder confines output to .build. Allocate a unique child
+        // there and pass a relative path (Node and Win32 canonical paths differ).
+        let stage = if self.unified {
+            let base = self.engine.join(".build");
+            if !io(base.try_exists())? {
+                io(fs::create_dir(&base))?;
+            }
+            if !safe(&base)?.is_dir() {
+                return Err(invalid());
+            }
+            Some(io(tempfile::tempdir_in(base))?)
+        } else {
+            None
+        };
+        let output = stage
+            .as_ref()
+            .map_or(self.tmp.path(), |dir| dir.path())
+            .join("export");
+        let destination = if self.unified {
+            output.strip_prefix(&self.engine).map_err(|_| invalid())?
+        } else {
+            output.as_path()
+        };
         let mut cmd = Command::new(&self.node);
         cmd.current_dir(&self.engine)
             .env_clear()
@@ -222,11 +289,15 @@ impl Projection {
         }
         let stdout = self.tmp.path().join("build.log");
         let mut child = cmd
-            .arg("scripts/build-public.mjs")
+            .arg(if self.unified {
+                "scripts/build-static.mjs"
+            } else {
+                "scripts/build-public.mjs"
+            })
             .arg("--source")
             .arg(self.tmp.path().join("content"))
             .arg("--output-dir")
-            .arg(&output)
+            .arg(destination)
             .stdin(Stdio::null())
             .stderr(Stdio::null())
             .stdout(io(fs::File::create(&stdout))?)
@@ -261,7 +332,11 @@ impl Projection {
         let log = String::from_utf8_lossy(&bytes);
         if !result.success()
             || ![
-                "Publication gate passed:",
+                if self.unified {
+                    "Static build:"
+                } else {
+                    "Publication gate passed:"
+                },
                 "Internal link check passed:",
                 "Artifact audit passed:",
             ]
@@ -342,7 +417,8 @@ pub(crate) fn preview(
     doc: &str,
     previous: Option<&str>,
     build: bool,
-) -> Result<(String, Option<Export>)> {
+    unified: bool,
+) -> Result<(String, Option<Export>, String)> {
     let path = format!("content/published/posts/{slug}.md");
     let mut changes = vec![Change {
         path: path.clone(),
@@ -356,17 +432,22 @@ pub(crate) fn preview(
             after: None,
         });
     }
-    let projection = Projection::new(root, &changes)?;
+    let projection = Projection::new(root, &changes, unified)?;
     let page = if build {
         Some(projection.build(Some(slug))?)
     } else {
         None
     };
-    Ok((projection.fingerprint, page))
+    Ok((projection.fingerprint, page, projection.revision))
 }
 
-pub(super) fn enforce(root: &Path, changes: &[Change], expected: Option<&str>) -> Result<()> {
-    let projection = Projection::new(root, changes)?;
+pub(super) fn enforce(
+    root: &Path,
+    changes: &[Change],
+    expected: Option<&str>,
+    unified: bool,
+) -> Result<()> {
+    let projection = Projection::new(root, changes, unified)?;
     if let Some(input) = expected {
         if input != projection.fingerprint {
             return Err(Error::new("conflict", "构建输入已变化，请重新审核。"));
@@ -375,7 +456,7 @@ pub(super) fn enforce(root: &Path, changes: &[Change], expected: Option<&str>) -
         projection.build(None)?;
         let before = projection.fingerprint.clone();
         drop(projection);
-        if Projection::new(root, changes)?.fingerprint != before {
+        if Projection::new(root, changes, unified)?.fingerprint != before {
             return Err(invalid());
         }
     }
