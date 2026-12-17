@@ -516,10 +516,9 @@ impl ReliablePublishing {
                 let mut execution = cfg.clone();
                 if self.desktop_gate
                     && j.extension_id == "git-content"
-                    && cfg
-                        .get("profile")
-                        .and_then(|v| v.as_str())
-                        .is_none_or(|v| v.is_empty() || v == "Digital Garden Engine")
+                    && cfg.get("profile").and_then(|v| v.as_str()).is_none_or(|v| {
+                        v.is_empty() || matches!(v, "Digital Garden Engine" | "Unified Site")
+                    })
                 {
                     execution.insert("_desktop_gate".into(), json!(true));
                 }

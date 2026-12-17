@@ -1,6 +1,6 @@
 # Publishing Workbench
 
-[Atelier · writing, agent handoff and migration](docs/release-v0.4.0.md)
+[v0.4.1 · Unified Site static preview and edition metadata](docs/release-v0.4.1.md) · [Atelier · writing, agent handoff and migration](docs/release-v0.4.0.md)
 
 [Confluence release notes](docs/release-v0.3.2.md) · [Operator guide](docs/confluence.md) · [Autogenesis candidate](docs/release-v0.3.0.md) · [MCP setup, operator review and migration](docs/autogenesis.md)
 

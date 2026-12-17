@@ -228,6 +228,44 @@ pub fn document(c: &Content, cfg: &Config, status: &str) -> Result<String> {
             return Err(Error::new("validation", "maturity 无效"));
         }
         fm["maturity"] = json!(maturity);
+        if option(cfg, "profile", "Digital Garden Engine") == "Unified Site" {
+            for key in [
+                "identifier",
+                "language",
+                "editorialDate",
+                "editorialOrder",
+                "license",
+            ] {
+                let Some(value) = c.metadata.get(key) else {
+                    continue;
+                };
+                let valid = match key {
+                    "editorialOrder" => value.as_u64().is_some_and(|n| n <= 9_007_199_254_740_991),
+                    "editorialDate" => value.as_str().is_some_and(valid_date),
+                    "license" => {
+                        value.is_null()
+                            || value
+                                .as_str()
+                                .and_then(|s| url::Url::parse(s).ok())
+                                .is_some_and(|u| {
+                                    u.scheme() == "https"
+                                        && u.username().is_empty()
+                                        && u.password().is_none()
+                                })
+                    }
+                    _ => value
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty() && !s.contains(char::is_control)),
+                };
+                if !valid {
+                    return Err(Error::new(
+                        "validation",
+                        format!("Unified Site 字段 {key} 无效"),
+                    ));
+                }
+                fm[key] = value.clone();
+            }
+        }
     }
     if kind == "projects" {
         let defaults = json!({"name":c.title,"summary":c.summary,"year":date.map(|d| &d[..4]).unwrap_or("undated"),"projectStatus":"experimental","category":"experiments","featured":false,"priority":0,"stack":[],"links":[]});
@@ -815,7 +853,17 @@ impl Publisher for GitContent {
         };
         // Check the actual transaction (including staged assets and moves) before
         // mutating any destination. Receipt-only recovery never publishes again.
+        let unified = option(cfg, "profile", "Digital Garden Engine") == "Unified Site";
+        // Legacy Unified Site checkouts have no static build contract. A reviewed
+        // plan must always recheck its projection, even on a content-only target.
         if cfg.get("_desktop_gate") == Some(&json!(true))
+            && (!unified
+                || p.content.metadata.contains_key("_garden_gate")
+                || std::env::var_os("WORKBENCH_UNIFIED_ENGINE").is_some()
+                || root
+                    .join("scripts/build-static.mjs")
+                    .try_exists()
+                    .unwrap_or(true))
             && tx.phase == "prepared"
             && tx
                 .changes
@@ -832,7 +880,7 @@ impl Publisher for GitContent {
             let root_copy = root.clone();
             let changes = tx.changes.clone();
             tokio::task::spawn_blocking(move || {
-                gate::enforce(&root_copy, &changes, expected.as_deref())
+                gate::enforce(&root_copy, &changes, expected.as_deref(), unified)
             })
             .await
             .map_err(|_| Error::new("garden_build", "构建任务中断"))??;
