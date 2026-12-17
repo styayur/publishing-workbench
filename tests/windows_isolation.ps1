@@ -34,7 +34,9 @@ $name = 'wb' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N')+'!aA9') -AsPlainText -Force
 $user = New-LocalUser -Name $name -Password $password
 try {
-    Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+    if ($user.SID.Value -notin (Get-LocalGroupMember -SID 'S-1-5-32-545').SID.Value) {
+        Add-LocalGroupMember -SID 'S-1-5-32-545' -Member $user
+    }
     $credentials = [pscredential]::new("$env:COMPUTERNAME\$name",$password)
     $probe = @'
 $ErrorActionPreference='Stop'

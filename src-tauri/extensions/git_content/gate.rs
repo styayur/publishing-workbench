@@ -262,7 +262,7 @@ pub(super) fn enforce(root: &Path, changes: &[Change], expected: Option<&str>) -
         }
     } else {
         projection.build(None)?;
-        let before = projection.fingerprint;
+        let before = projection.fingerprint.clone();
         drop(projection);
         if Projection::new(root, changes)?.fingerprint != before {
             return Err(invalid());
