@@ -1,33 +1,14 @@
 # Publishing Workbench
 
-[Atelier Final · operator guide](docs/release-v0.4.2.md) · [Atelier · writing, agent handoff and migration](docs/release-v0.4.0.md)
+Edit Markdown or MDX on Windows, preview it locally and publish to a CMS or Git repository. The desktop app keeps a SQLite journal so you can resume interrupted jobs.
 
-[Confluence release notes](docs/release-v0.3.2.md) · [Operator guide](docs/confluence.md) · [Autogenesis candidate](docs/release-v0.3.0.md) · [MCP setup, operator review and migration](docs/autogenesis.md)
+[Download v0.4.1 for Windows x64](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.1) · [Release history](https://github.com/styayur/publishing-workbench/releases) · [简体中文](README.zh-CN.md)
 
-A local-first desktop workbench for editing Markdown/MDX and publishing through configured CMS or Git content adapters.
+[![Desktop preview of a sample article on Windows (v0.2.1)](docs/assets/desktop-preview-v0.2.1.png)](docs/README_SCREENSHOTS.md)
 
-[简体中文](README.zh-CN.md) · [Latest stable download](https://github.com/styayur/publishing-workbench/releases/latest) · [Release notes](docs/release-v0.4.2.md)
+## First draft
 
-See the [Confluence operator guide](docs/confluence.md) before enabling Digital Garden publication. The Tauri 2, Rust and React/TypeScript app keeps a SQLite publishing journal, remote mappings and asset receipts locally. It has no account system, cloud database or production deployment client. Later default-branch changes are not automatically included in the download.
-
-![Publishing Workbench v0.2.1 on Windows, previewing headings, a list and a quotation from the built-in example article](docs/assets/desktop-preview-v0.2.1.png)
-
-Actual native desktop preview using built-in example data; this image does not prove a remote publish or site deployment. See [capture provenance](docs/README_SCREENSHOTS.md).
-
-## Quick start
-
-For Windows, download the portable EXE/ZIP from the [release page](https://github.com/styayur/publishing-workbench/releases), verify the supplied checksums and extract before running. There is no installer, signature or automatic updater.
-
-To develop from source, install Node.js 22+, stable Rust and Git. Windows also needs Microsoft C++ Build Tools and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for platform dependencies; only Windows native execution has been verified for this preview.
-
-```sh
-git clone https://github.com/styayur/publishing-workbench.git
-cd publishing-workbench
-npm ci
-npm run tauri -- dev
-```
-
-`npm run dev` serves the browser editor/preview demonstration. Configuration, SQLite and actual publishing run in the desktop Rust process.
+Check the portable ZIP against `SHA256SUMS`, extract it and run `publishing-workbench.exe` with WebView2 installed. The package is unsigned and has no automatic updater.
 
 1. Edit or import MD, MDX or canonical JSON. Keep the original workbench article or exported JSON for repeat publishing: IDs survive title/slug changes; a browser Markdown upload creates a new article each time.
 2. Save an extension configuration and test its connection. Git content discovery suggests nearby compatible repositories but requires explicit saving.
@@ -36,6 +17,8 @@ npm run tauri -- dev
 5. Use Retry / Resume in Publish History after checking the cause. Recovery uses the original content, asset snapshot and job ID; editing the current article does not alter the recovering job. Correcting credentials is allowed, but keep all other configuration unchanged when recovering that job.
 
 Settings can specify the base directory for relative images; path imports otherwise use the source file's directory. Exporting JSON preserves article identity without rewriting the source file.
+
+For a static site, configure a trusted builder for [Unified Site](docs/UNIFIED_SITE.md) or [Digital Garden](docs/confluence.md). Review the rendered article before granting a write. [Agent access](docs/autogenesis.md) is optional. Approving a draft alone cannot publish it.
 
 ## Adapters and recovery
 
@@ -83,6 +66,21 @@ The desktop dispatch enters `ReliablePublishing::start`, which selects a Rust `P
 
 Git Content writes through a guarded local transaction and can optionally commit/push. Any resulting site CI belongs to the destination repository. The workbench does not run Wrangler or bypass a site's publication gate; the [recorded local integration validation](docs/validation-v0.2.md) is distinct from a production deployment.
 
+## Build from source
+
+The checkout targets 0.4.2. The [development guide](docs/release-v0.4.2.md) describes that checkout.
+
+To develop from source, install Node.js 22+, stable Rust and Git. Windows also needs Microsoft C++ Build Tools and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for platform dependencies; only Windows native execution has been verified for this preview.
+
+```sh
+git clone https://github.com/styayur/publishing-workbench.git
+cd publishing-workbench
+npm ci
+npm run tauri -- dev
+```
+
+`npm run dev` serves the browser editor/preview demonstration. Configuration, SQLite and actual publishing run in the desktop Rust process.
+
 ## Testing and platform support
 
 Run from the repository root:
@@ -109,7 +107,7 @@ Current limits include unsigned Windows binaries, no auto-update, process/platfo
 
 ## Contributing and next work
 
-Use [Issues](https://github.com/styayur/publishing-workbench/issues) for redacted reproductions, including version, adapter and failed step. Run applicable checks for a PR and identify untested integrations. Keep databases, article snapshots and credentials out of commits. [Release notes](docs/release-v0.4.2.md) and the reliability guide distinguish implemented behavior from remaining work.
+Use [Issues](https://github.com/styayur/publishing-workbench/issues) for redacted reproductions, including version, adapter and failed step. Run applicable checks for a PR and identify untested integrations. Keep databases, article snapshots and credentials out of commits. [Releases](https://github.com/styayur/publishing-workbench/releases) and the reliability guide distinguish implemented behavior from remaining work.
 
 ## License
 
