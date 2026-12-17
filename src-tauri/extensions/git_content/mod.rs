@@ -1,3 +1,4 @@
+pub(crate) mod gate;
 use crate::{
     content::Content,
     core::{self, Config, Error, Result},
@@ -812,6 +813,30 @@ impl Publisher for GitContent {
             )?;
             tx
         };
+        // Check the actual transaction (including staged assets and moves) before
+        // mutating any destination. Receipt-only recovery never publishes again.
+        if cfg.get("_desktop_gate") == Some(&json!(true))
+            && tx.phase == "prepared"
+            && tx
+                .changes
+                .iter()
+                .any(|ch| ch.path.starts_with("content/published/"))
+        {
+            let expected = p
+                .content
+                .metadata
+                .get("_garden_gate")
+                .filter(|v| v["plan"] == job)
+                .and_then(|v| v["input"].as_str())
+                .map(str::to_owned);
+            let root_copy = root.clone();
+            let changes = tx.changes.clone();
+            tokio::task::spawn_blocking(move || {
+                gate::enforce(&root_copy, &changes, expected.as_deref())
+            })
+            .await
+            .map_err(|_| Error::new("garden_build", "构建任务中断"))??;
+        }
         let owned: BTreeSet<_> = tx.changes.iter().map(|c| c.path.clone()).collect();
         for dirty in dirty(&root)? {
             if !owned.contains(&dirty) {

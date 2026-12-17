@@ -1,6 +1,6 @@
 # Confluence · ADR 004 and operator guide
 
-Prerelease workflow. Keep the [v0.3.0 configuration](autogenesis.md) and use a disposable checkout for acceptance.
+Windows workflow. Keep the [v0.3.0 configuration](autogenesis.md) and use a disposable checkout for acceptance.
 
 ## Editorial workflow
 
@@ -8,8 +8,18 @@ Prerelease workflow. Keep the [v0.3.0 configuration](autogenesis.md) and use a d
 2. Discover sources, inspect the schema, then read and cite the relevant files. search_assets accepts optional source_id, kind, tag, visibility, offset and limit as strings. Explicit limits range from 1 to 100. Longer queries use FTS5 rank, short queries use a literal scan. Pagination reflects the current filesystem. Links come from pulldown-cmark. Route aliases and inferred references are unresolved.
 3. Propose Markdown drafts with their previous digest or new. An existing schema-compatible MDX draft only permits replacement of an existing description line with `description: "JSON string"`. Keep every other byte, including line endings. Validation examines the proposed schema. Proposal checks the base. MDX creation, component changes and promotion are disabled.
 4. Open Agent, refresh and select the draft. Inspect its path and unified diff. Approve only that change, or cancel it. The CLI and MCP cannot approve. An approved draft may be applied once within 15 minutes. Resume compares the observed file to both original and intended hashes. An already applied write can be recorded after expiry. Propose again after a conflict or expiration.
-5. Configure Git Content for a separate clean Digital Garden Engine repository, Writing, default posts directory and both automatic Git actions off. Review the completed plan again. Check the proposed published document, ownership marker and canonical repository. Only Markdown without detected image inputs is eligible. Confirm within five minutes in the same desktop session. This writes to the local published directory. It makes no deployment request.
-6. Refresh the plan to see the journal result and receipt. The plan UUID becomes the publication job ID. Use Publish history for retries and reconciliation. Inspect uncertain results before taking action. A new plan is required for another target or after cancellation. A successful local receipt still requires the engine gate. In an isolated trusted engine checkout run `node scripts/build-public.mjs --source <absolute-content-directory>`, inspect links and media, and audit the export. Do not release on any failed check. A pre-authorization engine build is still outstanding.
+5. Configure Git Content for a separate clean Digital Garden Engine repository, Writing, default posts directory and both automatic Git actions off. Review the completed plan again. Check the proposed published document, ownership marker and canonical repository. Only Markdown without detected image inputs is eligible. The built-in gate must produce an audited article page. Confirm within five minutes of build completion in the same desktop session. This writes to the local published directory. It makes no deployment request.
+6. Refresh the plan to see the journal result and receipt. The plan UUID becomes the publication job ID. Use Publish history for retries and reconciliation. Inspect uncertain results before taking action. A new plan is required for another target or after cancellation. The gate validates a local projection before authorization. Verify the written checkout again before any deployment. In an isolated trusted engine checkout run `node scripts/build-public.mjs --source <absolute-content-directory>`, inspect links and media, and audit the export. Do not release on any failed check.
+
+## Gate setup for v0.3.2
+
+Use a dedicated trusted checkout of the [public engine at 5eca6bd](https://github.com/styayur/rhizomaybor/tree/5eca6bd38eca83bba30a3ebeb957695da92278f9). Install dependencies there with `npm ci` under Node 22. Keep the Git tree clean. Do not reuse the content destination, a personal site or a production build workspace. Generated output, staging and Next caches are disposable. Never place secrets or environment files there. Serialize builds and keep the checkout independent of the temporary directory used for candidate content.
+
+Set `WORKBENCH_GARDEN_ENGINE` to the absolute engine directory and `WORKBENCH_GARDEN_NODE` to the absolute trusted Node executable in the desktop's environment. The CLI cannot supply these values. Leave the target on the Digital Garden Engine profile. Missing inputs, link failures and missing export pages block confirmation. If inputs change, refresh the preview. After interruption check the job and restore a clean engine before retrying. Do not launch a second external build against the same engine.
+
+The gate copies content into local temporary storage and applies the candidate there. Existing site MDX and engine dependencies are trusted executable inputs. Use a dedicated low-privilege build account with a protected temporary directory. Agent proposals containing JSX, expressions or module declarations are rejected before preview. The desktop checks the candidate tree again before writing. This does not lock out unrelated filesystem editors.
+
+For the full Windows regression run `python tests/native_smoke.py <disposable-engine-checkout>`. The test without an engine checks the missing configuration path only. The independent OS access check runs on disposable Windows CI hosts, without modifying an operator account.
 
 ## Identity and recovery
 

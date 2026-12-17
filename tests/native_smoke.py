@@ -1,5 +1,6 @@
 """Windows release WebView2 + real Tauri IPC + Rust HTTP smoke test.
-Optional first argument points to a disposable, trusted rhizomaybor checkout with npm ci completed.
+Supply a disposable, trusted rhizomaybor checkout with npm ci completed for full acceptance.
+Without one, require a closed gate instead of reporting publication success.
 Requires Python Playwright and a fresh application profile. No cloud requests.
 The test saves a temporary local REST destination, then resets only its own profile.
 """
@@ -51,6 +52,13 @@ source = garden / 'content'
 (garden / 'site.config.ts').write_text('export default {url:"https://garden.invalid"}')
 # Isolate executable ancestors as well as the working directory for discovery.
 import shutil
+import sys
+engine=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else None
+env.pop("WORKBENCH_GARDEN_ENGINE",None)
+env.pop("WORKBENCH_GARDEN_NODE",None)
+if engine:
+    env["WORKBENCH_GARDEN_ENGINE"]=str(engine)
+    env["WORKBENCH_GARDEN_NODE"]=shutil.which("node")
 binary = PROFILE_DIR / 'app/bin/windows/release/publishing-workbench.exe'
 binary.parent.mkdir(parents=True)
 shutil.copy2(ROOT/'src-tauri/target/release/publishing-workbench.exe',binary)
@@ -173,8 +181,6 @@ try:
         target=PROFILE_DIR/'isolated-publication'
         target.mkdir()
         subprocess.run(['git','init','--quiet'],cwd=target,check=True)
-        import sys
-        engine=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else None
         node='node'
         if engine:
             assert subprocess.check_output(['git','rev-parse','HEAD'],text=True,cwd=engine).strip()=='5eca6bd38eca83bba30a3ebeb957695da92278f9'
@@ -188,9 +194,32 @@ try:
                       {'repository_path':str(target),'profile':'Digital Garden Engine','auto_commit':'false','auto_push':'false'})
         page.get_by_text('刷新任务与资产').click()
         page.get_by_text('completed · drafts/posts/native.md').click()
+        def preflight():
+            return page.evaluate("""planId=>window.__TAURI_INTERNALS__.invoke('garden_publication',
+                {planId,confirmation:null,issued:null}).catch(e=>e.code)""",plan['plan_id'])
+        published=target/'content/published/posts/native.md'
+        if not engine:
+            assert preflight()=='garden_setup' and not published.exists()
+            print('Missing engine blocked authorization. Full publication NOT_VERIFIED')
+            browser.close()
+            sys.exit(0)
+        essay=target/'content/published/posts/building-a-garden.mdx'
+        clean=essay.read_bytes()
+        def commit_fixture(data):
+            essay.write_bytes(data)
+            subprocess.run(['git','-c','user.name=Fixture','-c','user.email=test@example.invalid',
+                            'commit','-qam','test link'],cwd=target,check=True)
+        commit_fixture(clean+b'\n\n[missing](/no-such-route-031)\n')
+        subprocess.run([node,'scripts/stage-content.mjs','--source',target/'content',
+                        '--output','.build/negative/staged'],cwd=engine,check=True)
+        assert preflight()=='garden_build' and not published.exists()
+        with sqlite3.connect(PROFILE) as db:
+            assert db.execute('SELECT count(*) FROM publish_jobs WHERE job_id=?',[plan['plan_id']]).fetchone()[0]==0
+        print('Staging succeeded, broken export rejected before authorization and job creation')
+        commit_fixture(clean)
         page.get_by_text('核对出版稿与任务状态').click()
         authorize=page.get_by_text('授权将此版本写入本地发布目录')
-        expect(authorize).to_be_visible(timeout=15000)
+        expect(authorize).to_be_visible(timeout=240000)
         published=target/'content/published/posts/native.md'
         assert not published.exists()
         denied=page.evaluate("""async planId=>{
@@ -198,13 +227,19 @@ try:
           catch(e){return e.code}
         }""",plan['plan_id'])
         assert denied=='conflict' and not published.exists()
-        preview=page.evaluate("""planId=>window.__TAURI_INTERNALS__.invoke('garden_publication',{planId,confirmation:null,issued:null})""",plan['plan_id'])
-        if engine:
-            gate=PROFILE_DIR/'gate'
-            shutil.copytree(target/'content',gate)
-            (gate/'published/posts/native.md').write_bytes(preview['document'].encode())
-            subprocess.run([node,'scripts/stage-content.mjs','--source',gate,'--output','.build/native-check'],cwd=engine,check=True)
-            print('Engine gate accepted exact preview before fixture authorization')
+        preview=preflight()
+        assert len(preview['artifact'])==64
+        assert not published.exists()
+        with (target/'.git/info/exclude').open('a') as f:
+            f.write('\n/content/published/assets/stale.svg\n')
+        stale=target/'content/published/assets/stale.svg'
+        stale.write_text('<svg/>')
+        code=page.evaluate("""args=>window.__TAURI_INTERNALS__.invoke('garden_publication',args)
+                                .catch(e=>e.code)""",
+            dict(planId=plan['plan_id'],confirmation=preview['confirmation'],issued=preview['issued']))
+        assert code=='conflict' and not published.exists()
+        stale.unlink()
+        print('Ignored input change invalidated genuine build confirmation')
         authorize.click()
         expect(page.get_by_text('出版任务 · success')).to_be_visible(timeout=20000)
         assert 'NATIVE_DRAFT_TEST' in published.read_text(encoding='utf8')
@@ -214,6 +249,9 @@ try:
             job=json.loads(db.execute('SELECT job_json FROM publish_jobs WHERE job_id=?',
                                       [plan['plan_id']]).fetchone()[0])
             assert job['status']=='success' and job['receipt']
+            proof=job['content']['metadata']['_garden_gate']
+            assert proof['plan']==plan['plan_id'] and len(proof['artifact'])==64
+            print('Durable gate proof',proof['artifact'])
         assert not errors,errors
         assert published.read_bytes()==preview['document'].encode()
         print('Separate desktop publication, invalid grant denial and linked Git receipt passed')

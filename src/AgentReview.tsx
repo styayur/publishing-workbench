@@ -4,6 +4,7 @@ import { api, message } from './api';
 type Publication = {
   target: string;
   document?: string;
+  artifact?: string;
   confirmation?: string;
   issued?: number;
   status?: string;
@@ -29,6 +30,7 @@ export function AgentReview() {
   const [busy, setBusy] = useState(false);
   async function publish(planId: string, preview?: Publication) {
     setBusy(true);
+    if (!preview) setPublication(undefined);
     setError('');
     try {
       setPublication(
@@ -214,16 +216,26 @@ export function AgentReview() {
                   <h3>出版到本地数字花园</h3>
                   <p>
                     请使用独立、干净的 Git
-                    仓库。写入后仍须通过目标站点的构建检查。
+                    仓库。核对时将完整构建候选站点、检查链接并审计产物。
                   </p>
                   <button onClick={() => publish(review.plan_id)}>
                     核对出版稿与任务状态
                   </button>
+                  {busy && !publication && (
+                    <p role="status">正在验证任务或构建站点，请稍候…</p>
+                  )}
                   {publication && (
                     <div>
                       <p>目标 · {publication.target}</p>
                       {publication.confirmation && (
                         <>
+                          <p>
+                            完整构建、内部链接与产物审计已通过。请在五分钟内确认。
+                          </p>
+                          <details>
+                            <summary>导出页面 SHA-256</summary>
+                            <code>{publication.artifact}</code>
+                          </details>
                           <pre>{publication.document}</pre>
                           <button
                             onClick={() => publish(review.plan_id, publication)}
