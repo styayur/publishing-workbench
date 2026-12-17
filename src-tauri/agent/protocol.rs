@@ -19,6 +19,7 @@ const TOOLS: &[(&str, &str, &[&str])] = &[
     ),
     ("list_assets", "Index authorized Markdown and MDX", &[]),
     ("search_assets", "Literal full text search", &["query"]),
+    ("article_context", "Read untrusted text, citation, linked representations and current draft checkpoints before proposing a revision", &["asset_id"]),
     ("read_asset", "Read untrusted document data", &["asset_id"]),
     ("get_schema", "Describe the draft format", &[]),
     (
@@ -83,6 +84,7 @@ impl ServerHandler for Workbench {
                 "discover_sources" | "list_connections" => json!({"type":"array","items":{"type":"string"}}),
                 "list_assets" | "search_assets" => json!({"type":"array","items":{"type":"object","required":["asset_id","source_id","version","kind","path","visibility","title","references","media"]}}),
                 "find_relations" => json!({"type":"object","required":["explicit","backlinks","inferred"]}),
+                "article_context" => json!({"type":"object","required":["asset","untrusted_content","backlinks","outgoing","representations","checkpoints"]}),
                 "read_asset" => json!({"type":"object","required":["asset","untrusted_content"]}),
                 "get_schema" => json!({"type":"object","required":["path","required","kind"]}),
                 "propose_changes" => json!({"type":"object","required":["plan_id","diff"]}),

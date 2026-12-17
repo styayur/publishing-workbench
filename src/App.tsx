@@ -16,11 +16,11 @@ import { Settings } from './settings/Settings';
 import { AgentReview } from './AgentReview';
 const pages = [
   'Editor',
+  'Agent',
   'Preview',
   'Publish',
   'Extensions',
   'Settings',
-  'Agent',
 ] as const;
 type Page = (typeof pages)[number];
 export default function App() {
@@ -73,6 +73,7 @@ export default function App() {
   }, [onError]);
   useEffect(() => {
     if (page !== 'Preview') return;
+    setPreview(null);
     let active = true;
     const timer = setTimeout(() => {
       const promise = desktop
@@ -86,7 +87,9 @@ export default function App() {
         .then((p) => {
           if (active) setPreview(p);
         })
-        .catch(onError);
+        .catch((e) => {
+          if (active) onError(e);
+        });
     }, 200);
     return () => {
       active = false;
@@ -139,22 +142,45 @@ export default function App() {
     <div className="shell">
       <aside>
         <div className="brand">
-          <span className="brand-mark">P</span>
+          <span className="brand-mark">A</span>
           <div>
-            Publishing
+            <strong>Atelier</strong>
             <br />
-            <strong>Workbench</strong>
+            <small>Publishing Workbench</small>
           </div>
         </div>
         <nav>
           {pages.map((p, i) => (
             <button
               key={p}
+              aria-current={page === p ? 'page' : undefined}
               className={page === p ? 'active' : ''}
               onClick={() => setPage(p)}
             >
               <span className="nav-icon" aria-hidden="true">
-                {['✎', '◫', '↗', '⊞', '⚙'][i]}
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                >
+                  <path
+                    d={
+                      [
+                        'M15 5l4 4M4 20l5-1L21 7l-4-4L5 15z',
+                        'M3 5h14v10H9l-5 4v-4H3z M20 9h1v11l-4-2h-5',
+                        'M2 5q5-2 10 1 5-3 10-1v14q-5-2-10 1-5-3-10-1z M12 6v14',
+                        'M4 11L21 3l-6 18-4-7z M11 14L21 3',
+                        'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 17h6 M17 14v6',
+                        'M4 7h5m4 0h7M4 17h9m4 0h3M9 5h4v4H9zM13 15h4v4h-4z',
+                      ][i]
+                    }
+                  />
+                </svg>
               </span>
               {p}
             </button>
@@ -163,26 +189,29 @@ export default function App() {
         <div className="sidebar-foot">
           <span className="local-dot" /> 本地优先
           <p>
-            Markdown in.
-            <br />
-            Your destinations out.
+            <small>v0.4.0 · 工坊</small>
           </p>
-          <small>v0.2.1 · Reliable publishing</small>
         </div>
       </aside>
       <div className="main">
-        <header>
-          <div>
-            <span className="document-dot" /> 当前文章{' '}
-            <strong>{content.slug || 'untitled'}</strong>
-          </div>
-          <div className="header-actions">
-            <small role="status">{status}</small>
-            <button disabled={!desktop || !ready} onClick={save}>
-              保存本地
-            </button>
-          </div>
-        </header>
+        {page !== 'Agent' && (
+          <header>
+            <div>
+              <span className="document-dot" /> 当前文章{' '}
+              <strong>{content.slug || 'untitled'}</strong>
+            </div>
+            <div className="header-actions">
+              <small role="status">{status}</small>
+              <button
+                className="primary"
+                disabled={!desktop || !ready}
+                onClick={save}
+              >
+                保存本地
+              </button>
+            </div>
+          </header>
+        )}
         <main>
           {!desktop && (
             <p className="notice">
@@ -272,7 +301,9 @@ export default function App() {
                   }}
                 />
               )}
-              {page === 'Agent' && <AgentReview />}
+              <div hidden={page !== 'Agent'}>
+                <AgentReview content={content} />
+              </div>
               {page === 'Settings' && (
                 <Settings
                   directory={directory}
@@ -287,7 +318,10 @@ export default function App() {
           )}
         </main>
         <footer>
-          <span>Canonical content · Markdown</span>
+          <span>
+            {content.format.toUpperCase()} ·{' '}
+            {String(content.metadata.content_kind ?? 'Writing')}
+          </span>
           <span>{content.body.length.toLocaleString()} 字符</span>
         </footer>
       </div>

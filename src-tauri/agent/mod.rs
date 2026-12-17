@@ -672,7 +672,27 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                         .iter()
                         .find(|a| a.asset_id == get("asset_id"))
                         .ok_or("not_found")?;
-                    if tool == "read_asset" {
+                    if tool == "article_context" {
+                        // Keep the body, version and relationships on one authorized index snapshot.
+                        let body:String=db.query_row("SELECT body FROM assets WHERE id=?", [&a.asset_id], |r| r.get(0)).check()?;
+                        let linked = |from:&Asset,to:&Asset| from.source_id==to.source_id &&
+                            from.references.iter().any(|link|resolves(&from.path,link,&to.path));
+                        let ids = |predicate:&dyn Fn(&Asset)->bool| assets.iter()
+                            .filter(|b| b.asset_id!=a.asset_id && predicate(b))
+                            .map(|b| &b.asset_id).collect::<Vec<_>>();
+                        // No old text or grants. Only proposals based on or applied as this exact revision.
+                        let mut statement=db.prepare("SELECT id,state,json_extract(plan,'$.receipt') FROM plans
+                            WHERE json_extract(plan,'$.scope')=?1 AND json_extract(plan,'$.source_id')=?2
+                            AND json_extract(plan,'$.path')=?3 AND (json_extract(plan,'$.version')=?4
+                            OR (state='completed' AND json_extract(plan,'$.receipt')=?4))
+                            ORDER BY rowid DESC LIMIT 20").check()?;
+                        let checkpoints=statement.query_map(params![a.scope,a.source_id,a.path,a.version],|r|
+                            Ok(json!({"plan_id":r.get::<_,String>(0)?,"state":r.get::<_,String>(1)?,"revision":r.get::<_,String>(2)?})))
+                            .check()?.collect::<rusqlite::Result<Vec<_>>>().check()?;
+                        json!({"asset":a,"untrusted_content":body,"checkpoints":checkpoints,
+                            "backlinks":ids(&|b|linked(b,a)), "outgoing":ids(&|b|linked(a,b)),
+                            "representations":ids(&|b|a.article_id==b.article_id)})
+                    } else if tool == "read_asset" {
                         let body = db
                             .query_row("SELECT body FROM assets WHERE id=?", [&a.asset_id], |r| {
                                 r.get::<_, String>(0)

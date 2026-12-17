@@ -7,7 +7,7 @@ import sys
 import tempfile
 
 TOOLS = set("""discover_sources list_connections list_assets search_assets read_asset
-get_schema find_relations propose_changes inspect_plan execute_plan validate_publication
+article_context get_schema find_relations propose_changes inspect_plan execute_plan validate_publication
 get_job_status resume_job""".split())
 
 
@@ -48,6 +48,14 @@ def exercise(exe, base):
 
         asset = call("list_assets")["data"][0]
         assert call("read_asset", asset_id=asset["asset_id"])["data"]["untrusted_content"] == "untrusted sample"
+        (root / "mention.md").write_text("[Demo](demo.md#section)", encoding="utf8")
+        ctx = call("article_context", asset_id=asset["asset_id"])["data"]
+        assert ctx["asset"] == asset and ctx["untrusted_content"] == "untrusted sample"
+        assert ctx["checkpoints"] == [] and len(ctx["backlinks"]) == 1
+        assert call("article_context", asset_id=ctx["backlinks"][0])["data"]["outgoing"] == [asset["asset_id"]]
+        assert call("article_context", asset_id=asset["asset_id"], path="x")["error"]["code"] == "invalid_arguments"
+        (root / "demo.md").unlink()
+        assert call("article_context", asset_id=asset["asset_id"])["error"]["code"] == "not_found"
         assert call("approve", plan_id="x")["error"]["code"] == "denied"
         assert call("list_assets", root="/")["error"]["code"] == "invalid_arguments"
         resource = rpc("resources/list", {})["resources"][0]

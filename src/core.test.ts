@@ -1,3 +1,6 @@
+import { draftCopy } from './editor/handoff';
+import { sample } from './models';
+import { parse } from 'yaml';
 import { describe, it, expect } from 'vitest';
 import { importContent } from './editor/import';
 import { supports } from './publishing/capabilities';
@@ -79,5 +82,37 @@ describe('v0.2 identity and garden frontmatter', () => {
     } as Manifest;
     expect(supports(m, 'delete')).toBe(true);
     expect(supports(m, 'update')).toBe(true);
+  });
+});
+
+describe('draft handoff', () => {
+  it('copies supported fields only and preserves the body', () => {
+    const content = {
+      ...sample,
+      title: 'An essay: One',
+      source_path: 'private-source',
+      metadata: { _garden_gate: 'private-proof' },
+    };
+    const draft = draftCopy(content, '2026-12-17');
+    expect(draft.version).toBe('new');
+    expect(draft.path).toBe('drafts/posts/' + content.slug + '.md');
+    expect(parse(draft.body.split('---')[1])).toEqual({
+      title: content.title,
+      slug: content.slug,
+      date: '2026-12-17',
+      description: content.summary,
+      status: 'draft',
+      tags: content.tags,
+    });
+    expect(draft.body.endsWith(content.body)).toBe(true);
+    expect(draft.body).not.toContain('private-');
+  });
+  it('does not reinterpret MDX or allow path traversal', () => {
+    expect(() =>
+      draftCopy({ ...sample, format: 'mdx' }, '2026-12-17'),
+    ).toThrow();
+    expect(() =>
+      draftCopy({ ...sample, slug: '../test' }, '2026-12-17'),
+    ).toThrow();
   });
 });

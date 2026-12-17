@@ -1,5 +1,7 @@
 # Publishing Workbench
 
+[Atelier 工坊 · 写作、协作与迁移](docs/release-v0.4.0.md)
+
 [Autogenesis 候选版](docs/release-v0.3.0.md) · [MCP 配置、人工审核与迁移](docs/autogenesis.md)
 
 [English](README.md) · [v0.2.1 预发布下载](https://github.com/styayur/publishing-workbench/releases/tag/v0.2.1)

@@ -513,6 +513,7 @@ pub fn run() {
             reconcile_asset,
             publication_state,
             agent_review,
+            editorial,
             garden_publication,
             link_article,
             detect_gardens
@@ -522,9 +523,25 @@ pub fn run() {
 }
 
 #[tauri::command]
+async fn editorial(action: String, input: Value) -> std::result::Result<Value, String> {
+    if !matches!(
+        action.as_str(),
+        "article_context" | "propose_changes" | "search_assets"
+    ) {
+        return Err("denied".into());
+    }
+    tokio::task::spawn_blocking(move || {
+        crate::agent::run(&action, input, false).map_err(str::to_owned)
+    })
+    .await
+    .map_err(|_| "internal".to_string())?
+}
+
+#[tauri::command]
 fn agent_review(action: String, plan_id: Option<String>) -> std::result::Result<Value, String> {
     let args = match action.as_str() {
-        "identity_choices" | "review_queue" | "list_assets" | "list_connections" => {
+        "identity_choices" | "review_queue" | "list_assets" | "list_connections"
+        | "discover_sources" => {
             serde_json::json!({})
         }
         "execute_plan" | "resume_job" | "approve" | "cancel_job" | "inspect_plan" => {
@@ -618,8 +635,9 @@ async fn garden_publication(
     })
     .await
     .map_err(|_| Error::new("garden_build", "构建已中断"))??;
-    let (at, artifact) = match (&confirmation, output) {
-        (None, Some(page)) => (now(), page),
+    let rendered = output.as_ref().map(|page| &page.html);
+    let (at, artifact) = match (&confirmation, &output) {
+        (None, Some(page)) => (now(), page.digest.clone()),
         (Some(token), None) => (
             issued.ok_or_else(invalid)?,
             token.split_once('.').ok_or_else(invalid)?.0.to_owned(),
@@ -646,7 +664,7 @@ async fn garden_publication(
     let confirmation_key = format!("{artifact}.{digest}");
     let Some(token) = confirmation else {
         return Ok(
-            json!({"target":target["repository_path"],"document":document,"confirmation":confirmation_key,"issued":at,"artifact":artifact}),
+            json!({"target":target["repository_path"],"document":document,"rendered":rendered,"confirmation":confirmation_key,"issued":at,"artifact":artifact}),
         );
     };
     if token != confirmation_key || !(0..300).contains(&now().saturating_sub(at)) {
