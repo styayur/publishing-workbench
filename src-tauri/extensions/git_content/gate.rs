@@ -148,7 +148,7 @@ fn static_inputs(engine: &Path) -> Result<String> {
         ));
     }
     let entry = "scripts/build-static.mjs";
-    let mut files = BTreeMap::new();
+    let mut paths = Vec::new();
     let mut dirs = vec![PathBuf::new()];
     while let Some(rel) = dirs.pop() {
         for item in io(fs::read_dir(engine.join(&rel)))? {
@@ -163,19 +163,48 @@ fn static_inputs(engine: &Path) -> Result<String> {
                 dirs.push(path);
                 continue;
             }
-            let bytes = io(fs::read(file.path()))?;
-            if key == entry
-                && std::str::from_utf8(&bytes)
-                    .map_err(|_| invalid())?
-                    .replace("\r\n", "\n")
-                    != git(engine, &["show", "HEAD:scripts/build-static.mjs"])?
-                        .replace("\r\n", "\n")
-            {
-                return Err(invalid());
-            }
-            files.insert(key, hash(&bytes));
+            paths.push((key, file.path()));
         }
     }
+    // Cold reads of many small npm files dominate the first review on Windows.
+    // Bound concurrency and memory, then sort by path regardless of completion order.
+    let files = std::thread::scope(|scope| -> Result<BTreeMap<String, String>> {
+        let mut workers = Vec::new();
+        for chunk in paths.chunks(paths.len().div_ceil(8).max(1)) {
+            workers.push(scope.spawn(move || -> Result<Vec<(String, String)>> {
+                use sha2::{Digest, Sha256};
+                let mut results = Vec::with_capacity(chunk.len());
+                for (key, path) in chunk {
+                    if !safe(path)?.is_file() {
+                        return Err(invalid());
+                    }
+                    let digest = if key == entry {
+                        let bytes = io(fs::read(path))?;
+                        if std::str::from_utf8(&bytes)
+                            .map_err(|_| invalid())?
+                            .replace("\r\n", "\n")
+                            != git(engine, &["show", "HEAD:scripts/build-static.mjs"])?
+                                .replace("\r\n", "\n")
+                        {
+                            return Err(invalid());
+                        }
+                        hash(&bytes)
+                    } else {
+                        let mut sha = Sha256::new();
+                        io(std::io::copy(&mut io(fs::File::open(path))?, &mut sha))?;
+                        format!("{:x}", sha.finalize())
+                    };
+                    results.push((key.clone(), digest));
+                }
+                Ok(results)
+            }));
+        }
+        let mut files = BTreeMap::new();
+        for worker in workers {
+            files.extend(worker.join().map_err(|_| invalid())??);
+        }
+        Ok(files)
+    })?;
     if !files.contains_key(entry) {
         return Err(invalid());
     }

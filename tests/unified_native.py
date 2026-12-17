@@ -23,10 +23,11 @@ def run():
     binaries = Path(os.environ["WORKBENCH_TEST_BIN"]).resolve()
     engine = Path(os.environ["WORKBENCH_UNIFIED_ENGINE"]).resolve()
     revision = os.environ["WORKBENCH_UNIFIED_REVISION"]
-    initial_tasks = set(Path(tempfile.gettempdir()).glob("workbench-build-*"))
     initial_exports = set((engine/".build").glob("workbench-build-*"))
     work = Path(tempfile.mkdtemp(prefix="unified-"))
-    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "NUL",
+    tasks = work/"tasks"
+    tasks.mkdir()
+    env = {**os.environ, "TEMP": str(tasks), "TMP": str(tasks), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "NUL",
            "GIT_ALLOW_PROTOCOL": "file", "GIT_TERMINAL_PROMPT": "0",
            "WORKBENCH_DATA_DIR": str(work), "WEBVIEW2_USER_DATA_FOLDER": str(work/"webview")}
 
@@ -197,8 +198,7 @@ ATELIER_PROOF_ONE
             assert published.read_bytes() == proof3["document"].encode()
             assert gate(third)["receipt"]
             assert invoke("retry_job", jobId=third["plan_id"])["status"] == "success"
-            assert not list(env_path for env_path in Path(tempfile.gettempdir()).glob("workbench-build-*")
-                            if env_path.is_dir() and env_path not in initial_tasks)
+            assert not list(tasks.glob("workbench-build-*"))
             assert set((engine/".build").glob("workbench-build-*")) == initial_exports
             with sqlite3.connect(work/"workbench.sqlite3") as db:
                 assert db.execute("SELECT count(*) FROM remote_mappings").fetchone()[0] == 1
