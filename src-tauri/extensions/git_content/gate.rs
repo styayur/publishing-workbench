@@ -9,7 +9,8 @@ use std::{
     collections::BTreeMap,
     env, fs,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, Stdio},
+    time::{Duration, Instant},
 };
 
 pub(crate) const ENGINE: &str = "5eca6bd38eca83bba30a3ebeb957695da92278f9";
@@ -124,6 +125,33 @@ impl Projection {
                 "请使用指定版本、已安装依赖的干净测试引擎。",
             ));
         }
+        // Track npm's installed tree as well as the committed lock. Installation remains trusted.
+        let installed = engine.join("node_modules/.package-lock.json");
+        let next = engine.join("node_modules/next/package.json");
+        let dependencies = || {
+            Error::new(
+                "garden_dependencies",
+                "请在独立引擎运行 npm ci，并检查 Next.js 与锁文件。",
+            )
+        };
+        let lock: serde_json::Value = serde_json::from_slice(
+            &fs::read(engine.join("package-lock.json")).map_err(|_| dependencies())?,
+        )
+        .map_err(|_| dependencies())?;
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(next).map_err(|_| dependencies())?)
+                .map_err(|_| dependencies())?;
+        let version = lock["packages"]["node_modules/next"]["version"]
+            .as_str()
+            .ok_or_else(dependencies)?;
+        let inventory = fs::read(installed).map_err(|_| dependencies())?;
+        let tree: serde_json::Value =
+            serde_json::from_slice(&inventory).map_err(|_| dependencies())?;
+        if manifest["version"] != version
+            || tree["packages"]["node_modules/next"]["version"] != version
+        {
+            return Err(dependencies());
+        }
         let input = tmp.path().join("content");
         io(fs::create_dir(&input))?;
         let source = root.join("content");
@@ -147,6 +175,7 @@ impl Projection {
         let fingerprint = hash(
             json!([
                 ENGINE,
+                hash(&inventory),
                 engine,
                 node,
                 hash(&io(fs::read(&node))?),
@@ -166,7 +195,7 @@ impl Projection {
         })
     }
 
-    fn build(&self, slug: Option<&str>) -> Result<String> {
+    fn build(&self, slug: Option<&str>) -> Result<Export> {
         let output = self.tmp.path().join("export");
         let mut cmd = Command::new(&self.node);
         cmd.current_dir(&self.engine)
@@ -191,16 +220,46 @@ impl Projection {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
-        let result = cmd
+        let stdout = self.tmp.path().join("build.log");
+        let mut child = cmd
             .arg("scripts/build-public.mjs")
             .arg("--source")
             .arg(self.tmp.path().join("content"))
             .arg("--output-dir")
             .arg(&output)
-            .output()
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(io(fs::File::create(&stdout))?)
+            .spawn()
             .map_err(|_| failed())?;
-        let log = String::from_utf8_lossy(&result.stdout);
-        if !result.status.success()
+        let started = Instant::now();
+        let result = loop {
+            if let Some(status) = child.try_wait().map_err(|_| failed())? {
+                break status;
+            }
+            if started.elapsed() >= Duration::from_secs(300) {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    if let Some(root) = env::var_os("SystemRoot") {
+                        let _ = Command::new(PathBuf::from(root).join("System32/taskkill.exe"))
+                            .creation_flags(0x08000000)
+                            .args(["/T", "/F", "/PID", &child.id().to_string()])
+                            .output();
+                    }
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::new(
+                    "garden_timeout",
+                    "构建超过五分钟。请检查引擎进程和依赖后重新核对。",
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        let bytes = io(fs::read(stdout))?;
+        let log = String::from_utf8_lossy(&bytes);
+        if !result.success()
             || ![
                 "Publication gate passed:",
                 "Internal link check passed:",
@@ -220,8 +279,60 @@ impl Projection {
         if bytes.is_empty() {
             return Err(failed());
         }
-        Ok(hash(&bytes))
+        let digest = hash(&bytes);
+        // Sanitize before IPC. Never expose executable export code to the desktop.
+        let html = if slug.is_some() {
+            let raw = std::str::from_utf8(&bytes).map_err(|_| failed())?;
+            ammonia::Builder::default()
+                .tags(
+                    [
+                        "article",
+                        "main",
+                        "section",
+                        "header",
+                        "footer",
+                        "p",
+                        "h1",
+                        "h2",
+                        "h3",
+                        "h4",
+                        "h5",
+                        "h6",
+                        "li",
+                        "ul",
+                        "ol",
+                        "blockquote",
+                        "hr",
+                        "pre",
+                        "code",
+                        "strong",
+                        "em",
+                        "br",
+                        "table",
+                        "thead",
+                        "tbody",
+                        "tr",
+                        "th",
+                        "td",
+                        "del",
+                        "sup",
+                        "sub",
+                    ]
+                    .into_iter()
+                    .collect(),
+                )
+                .clean(raw)
+                .to_string()
+        } else {
+            String::new()
+        };
+        Ok(Export { digest, html })
     }
+}
+
+pub(crate) struct Export {
+    pub digest: String,
+    pub html: String,
 }
 
 #[cfg(feature = "desktop")]
@@ -231,7 +342,7 @@ pub(crate) fn preview(
     doc: &str,
     previous: Option<&str>,
     build: bool,
-) -> Result<(String, Option<String>)> {
+) -> Result<(String, Option<Export>)> {
     let path = format!("content/published/posts/{slug}.md");
     let mut changes = vec![Change {
         path: path.clone(),

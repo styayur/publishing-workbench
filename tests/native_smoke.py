@@ -59,15 +59,16 @@ env.pop("WORKBENCH_GARDEN_NODE",None)
 if engine:
     env["WORKBENCH_GARDEN_ENGINE"]=str(engine)
     env["WORKBENCH_GARDEN_NODE"]=shutil.which("node")
+binaries = Path(os.environ.get('WORKBENCH_TEST_BIN', ROOT/'src-tauri/target/release')).resolve()
 binary = PROFILE_DIR / 'app/bin/windows/release/publishing-workbench.exe'
 binary.parent.mkdir(parents=True)
-shutil.copy2(ROOT/'src-tauri/target/release/publishing-workbench.exe',binary)
+shutil.copy2(binaries/'publishing-workbench.exe',binary)
 (source / 'drafts/posts').mkdir(parents=True)
 config = PROFILE_DIR / 'agent.json'
 config.write_text(json.dumps({'sources':{'demo':str(source)}}), encoding='utf8')
 env['WORKBENCH_AGENT'] = str(config)
 def agent(tool, **args):
-    return json.loads(subprocess.check_output([ROOT/'src-tauri/target/release/workbench-agent.exe',
+    return json.loads(subprocess.check_output([binaries/'workbench-agent.exe',
                                                tool, json.dumps(args)], env=env, text=True))
 plan = agent('propose_changes', source_id='demo', version='new', path='drafts/posts/native.md',
              body="""---
@@ -104,6 +105,12 @@ try:
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
         expect(page.get_by_role('heading',name='Editor',exact=True)).to_be_visible()
+        expect(page.frame_locator('iframe').get_by_role('heading', name='写作从这里开始')).to_be_visible()
+        (ROOT/'test-results').mkdir(exist_ok=True)
+        page.screenshot(path=str(ROOT/'test-results/atelier-editor.png'))
+        page.get_by_label('正文 Markdown').fill('# Draft\n\n<script>throw 1</script>![remote](https://example.invalid/a.png)')
+        expect(page.frame_locator('iframe').get_by_role('heading',name='Draft')).to_be_visible()
+        assert page.frame_locator('iframe').locator('script,img').count()==0
         page.get_by_label('文章标题').fill('Native smoke article')
         page.get_by_label('正文 Markdown').fill('# Native title\n\n**真实 Rust 转换**')
         page.get_by_role('button',name='保存本地',exact=True).click()
@@ -173,6 +180,7 @@ try:
         page.get_by_text('刷新任务与资产').click()
         page.get_by_text('pending · drafts/posts/native.md').click()
         expect(page.locator('pre')).to_contain_text('+NATIVE_DRAFT_TEST')
+        page.screenshot(path=str(ROOT/'test-results/atelier-review.png'),full_page=True)
         page.get_by_text('批准此草稿').click()
         expect(page.get_by_text('approved · drafts/posts/native.md')).to_be_visible()
         assert agent('execute_plan', plan_id=plan['plan_id'])['state']=='completed'
@@ -222,6 +230,10 @@ try:
         expect(authorize).to_be_visible(timeout=240000)
         published=target/'content/published/posts/native.md'
         assert not published.exists()
+        page.get_by_text('查看构建页面 · 安全阅读版').click()
+        expect(page.frame_locator('iframe').locator('body')).to_contain_text('NATIVE_DRAFT_TEST')
+        assert page.frame_locator('iframe').locator('script,style[src],a[href],img,form').count()==0
+        page.locator('iframe').screenshot(path=str(ROOT/'test-results/atelier-export.png'))
         denied=page.evaluate("""async planId=>{
           try {await window.__TAURI_INTERNALS__.invoke('garden_publication',{planId,confirmation:'invalid',issued:0})}
           catch(e){return e.code}
@@ -266,7 +278,7 @@ try:
         expect(page.locator('pre')).to_contain_text('+Updated recovery fixture')
         page.get_by_text('批准此草稿').click()
         expect(page.get_by_text('approved · drafts/posts/native.md')).to_be_visible()
-        cli=ROOT/'src-tauri/target/release/workbench-agent.exe'
+        cli=binaries/'workbench-agent.exe'
         with dest.open('rb'):
             result=subprocess.run([cli,'execute_plan',json.dumps({'plan_id':pid})],env=env,capture_output=True)
             assert result.returncode!=0,result.stdout
@@ -304,6 +316,29 @@ try:
         assert statuses==['completed','conflict'],statuses
         assert dest.read_text(encoding='utf8') in [updated+'LEFT',updated+'RIGHT']
         print('Two simultaneous approved clients',statuses)
+        page.get_by_text('刷新任务与资产').click()
+        page.locator('summary').filter(has_text='内容资产').click()
+        page.get_by_label('检索全文').fill('Updated recovery')
+        page.get_by_role('button',name='检索',exact=True).click()
+        expect(page.get_by_text('1 条匹配')).to_be_visible()
+        page.locator('.asset button').first.click()
+        editor=page.get_by_label('修订草稿')
+        current=editor.input_value()
+        revision=current+'\nHuman follow-up'
+        editor.fill(revision)
+        page.get_by_text('提交修订供审核').click()
+        expect(page.locator('article pre')).to_contain_text('+Human follow-up')
+        assert dest.read_text(encoding='utf8')==current
+        ctx=agent('article_context',asset_id=agent('list_assets')[0]['asset_id'])
+        assert ctx['checkpoints'][0]['state']=='pending'
+        follow=ctx['checkpoints'][0]['plan_id']
+        assert agent('inspect_plan',plan_id=follow)['plan']['after']==revision
+        page.get_by_text('批准此草稿').click()
+        expect(page.get_by_text('approved · drafts/posts/native.md')).to_have_count(1)
+        assert agent('execute_plan',plan_id=follow)['state']=='completed'
+        assert dest.read_text(encoding='utf8')==revision
+        assert not errors,errors
+        print('Desktop search, human revision, independent approval and agent continuation passed')
         browser.close()
         if engine:
             subprocess.run([node,'scripts/build-public.mjs','--source',target/'content'],cwd=engine,check=True,
