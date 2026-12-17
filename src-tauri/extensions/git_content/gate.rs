@@ -134,14 +134,14 @@ impl Projection {
                 "请在独立引擎运行 npm ci，并检查 Next.js 与锁文件。",
             )
         };
-        let lock: serde_json::Value = serde_json::from_slice(
+        let packages: serde_json::Value = serde_json::from_slice(
             &fs::read(engine.join("package-lock.json")).map_err(|_| dependencies())?,
         )
         .map_err(|_| dependencies())?;
         let manifest: serde_json::Value =
             serde_json::from_slice(&fs::read(next).map_err(|_| dependencies())?)
                 .map_err(|_| dependencies())?;
-        let version = lock["packages"]["node_modules/next"]["version"]
+        let version = packages["packages"]["node_modules/next"]["version"]
             .as_str()
             .ok_or_else(dependencies)?;
         let inventory = fs::read(installed).map_err(|_| dependencies())?;

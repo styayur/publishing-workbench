@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import type { Content } from './models';
+import { draftCopy } from './editor/handoff';
 import { Preview } from './preview/Preview';
 import { api, message } from './api';
 
@@ -46,7 +48,32 @@ type Review = Job & {
 function request<T>(action: string, planId?: string) {
   return api<T>('agent_review', { action, planId });
 }
-export function AgentReview() {
+export function AgentReview({ content }: { content: Content }) {
+  const [sources, setSources] = useState<string[]>([]);
+  const [source, setSource] = useState('');
+  async function handoff() {
+    if (!source || dirty) return;
+    try {
+      const now = new Date();
+      const date = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10);
+      const copy = draftCopy(content, date);
+      if (
+        !window.confirm(
+          '将标题、摘要、日期、标签和正文复制到 ' +
+            source +
+            '/' +
+            copy.path +
+            ' 的新提案？该来源的 Agent 可读取提案。编辑器原稿保持独立。',
+        )
+      )
+        return;
+      await propose({ source_id: source, ...copy }, copy.body);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   const [publication, setPublication] = useState<Publication>();
   const [busy, setBusy] = useState(false);
   async function publish(planId: string, preview?: Publication) {
@@ -114,16 +141,21 @@ export function AgentReview() {
       setBusy(false);
     }
   }
-  async function propose(asset: Asset) {
+  async function propose(
+    asset: Pick<Asset, 'source_id' | 'path' | 'version'>,
+    text = body,
+  ) {
     const { source_id, path, version } = asset;
     setBusy(true);
     setError('');
     try {
-      const plan = await editorial<Job>('propose_changes', {
+      setPublication(undefined);
+      setReview(undefined);
+      const plan = await editorial<{ plan_id: string }>('propose_changes', {
         source_id,
         path,
         version,
-        body,
+        body: text,
       });
       setContext(undefined);
       setBody('');
@@ -183,6 +215,8 @@ export function AgentReview() {
       setAssets([]);
       setChoices([]);
       setConnections([]);
+      setSources([]);
+      setSource('');
     }
     setError('');
     setPublication(undefined);
@@ -199,6 +233,7 @@ export function AgentReview() {
       setAssets(await request<typeof assets>('list_assets'));
       setChoices(await request<Choice[]>('identity_choices'));
       setConnections(await request<string[]>('list_connections'));
+      setSources(await request<string[]>('discover_sources'));
     } catch (e) {
       setError(message(e));
     } finally {
@@ -224,6 +259,30 @@ export function AgentReview() {
           </p>
         )}
         <p>MCP 连接 · {connections.join(' · ') || '—'}</p>
+        {sources.length > 0 && (
+          <details>
+            <summary>从 Editor 创建独立草稿 · {content.title}</summary>
+            <p>
+              复制 Writing 正文和基础属性到可供 Agent
+              读取的新提案。保留原稿，不覆盖现有文件。请先核对正文中的私密信息和图片路径。
+            </p>
+            <label>
+              授权来源
+              <select
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              >
+                <option value="">请选择来源</option>
+                {sources.map((id) => (
+                  <option key={id}>{id}</option>
+                ))}
+              </select>
+            </label>
+            <button disabled={!source || !!dirty} onClick={handoff}>
+              创建草稿提案
+            </button>
+          </details>
+        )}
         {assets.length > 0 && (
           <details className="library">
             <summary>内容资产 ({assets.length})</summary>
@@ -250,7 +309,7 @@ export function AgentReview() {
                 <button onClick={() => openAsset(a.asset_id)}>
                   {a.title || a.path}
                   <small>
-                    {a.visibility} · {a.source_id} / {a.path}　
+                    {a.visibility} · {a.source_id} / {a.path}
                     {a.tags.join(' · ')}
                   </small>
                 </button>

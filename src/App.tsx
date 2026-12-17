@@ -302,7 +302,7 @@ export default function App() {
                 />
               )}
               <div hidden={page !== 'Agent'}>
-                <AgentReview />
+                <AgentReview content={content} />
               </div>
               {page === 'Settings' && (
                 <Settings

@@ -540,7 +540,8 @@ async fn editorial(action: String, input: Value) -> std::result::Result<Value, S
 #[tauri::command]
 fn agent_review(action: String, plan_id: Option<String>) -> std::result::Result<Value, String> {
     let args = match action.as_str() {
-        "identity_choices" | "review_queue" | "list_assets" | "list_connections" => {
+        "identity_choices" | "review_queue" | "list_assets" | "list_connections"
+        | "discover_sources" => {
             serde_json::json!({})
         }
         "execute_plan" | "resume_job" | "approve" | "cancel_job" | "inspect_plan" => {

@@ -157,8 +157,8 @@ export function Editor({
       </div>
       <details className="properties">
         <summary>
-          文章属性　·　{String(content.metadata.content_kind ?? 'Writing')}　
-          /　{content.tags.join(' · ') || '添加标签'}
+          文章属性 · {String(content.metadata.content_kind ?? 'Writing')}/{' '}
+          {content.tags.join(' · ') || '添加标签'}
         </summary>
         <p className="hint">Article ID · {content.article_id}</p>
         {desktop && (
