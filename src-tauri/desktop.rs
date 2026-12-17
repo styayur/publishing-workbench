@@ -116,11 +116,7 @@ fn import_file(
     state: tauri::State<'_, State>,
 ) -> Result<Content> {
     let source = std::fs::canonicalize(path).map_err(|_| Error::new("import", "源文件不存在"))?;
-    let raw = std::fs::read_to_string(&source)
-        .map_err(|_| Error::new("import", "无法读取 UTF-8 文件"))?;
-    if raw.len() > 2_000_000 {
-        return Err(Error::new("import", "文件超过 2 MB"));
-    }
+    let raw = read_import_source(&source)?;
     // Frontmatter is parsed in the GUI; check its source before binding a stable identity.
     let source = source.to_string_lossy().into_owned();
     if let Some(id) = state.store.source_article_id(&source)? {
@@ -138,12 +134,33 @@ fn import_file(
 }
 #[tauri::command]
 fn read_content_file(path: String) -> Result<String> {
-    let metadata = std::fs::metadata(&path).map_err(|_| Error::new("import", "源文件不存在"))?;
-    if !metadata.is_file() || metadata.len() > 2_000_000 {
-        return Err(Error::new("import", "只支持 2 MB 以内的文件"));
-    }
-    std::fs::read_to_string(path).map_err(|_| Error::new("import", "无法读取 UTF-8 文件"))
+    read_import_source(std::path::Path::new(&path))
 }
+
+fn read_import_source(path: &std::path::Path) -> Result<String> {
+    use std::io::Read;
+
+    const LIMIT: u64 = 2_000_000;
+    let invalid = || Error::new("import", "只支持 2 MB 以内的文件");
+    let metadata = std::fs::metadata(path).map_err(|_| Error::new("import", "源文件不存在"))?;
+    if !metadata.is_file() || metadata.len() > LIMIT {
+        return Err(invalid());
+    }
+    let file = std::fs::File::open(path).map_err(|_| Error::new("import", "无法读取源文件"))?;
+    if !file.metadata().map_err(|_| invalid())?.is_file() {
+        return Err(invalid());
+    }
+    // The file can grow between metadata and read. Bound the read itself.
+    let mut bytes = Vec::new();
+    file.take(LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| invalid())?;
+    if bytes.len() as u64 > LIMIT {
+        return Err(invalid());
+    }
+    String::from_utf8(bytes).map_err(|_| Error::new("import", "无法读取 UTF-8 文件"))
+}
+
 #[tauri::command]
 fn save_config(
     id: String,
@@ -695,4 +712,24 @@ async fn garden_publication(
 #[tauri::command]
 fn link_article(selection: Value) -> std::result::Result<Value, String> {
     crate::agent::run("link_article", selection, true).map_err(str::to_owned)
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::read_import_source;
+
+    #[test]
+    fn import_enforces_byte_limit_and_utf8() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("草稿.md");
+        assert!(read_import_source(dir.path()).is_err());
+        assert!(read_import_source(&path).is_err());
+        let text = "é".repeat(1_000_000);
+        std::fs::write(&path, &text).unwrap();
+        assert_eq!(read_import_source(&path).unwrap(), text);
+        std::fs::write(&path, format!("{text}x")).unwrap();
+        assert!(read_import_source(&path).is_err());
+        std::fs::write(&path, [0xff]).unwrap();
+        assert!(read_import_source(&path).is_err());
+    }
 }
