@@ -1,22 +1,28 @@
 # Publishing Workbench
 
-[Atelier Final · 日常使用与升级](docs/release-v0.4.2.md) · [Atelier 工坊 · 写作、协作与迁移](docs/release-v0.4.0.md)
+在 Windows 上编辑 Markdown 或 MDX，在本地预览后发布到 CMS 或 Git 仓库。桌面应用用 SQLite 记录任务进度，方便恢复中断的发布。
 
-[Autogenesis 候选版](docs/release-v0.3.0.md) · [MCP 配置、人工审核与迁移](docs/autogenesis.md)
+[下载 Windows x64 v0.4.1](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.1) · [发行记录](https://github.com/styayur/publishing-workbench/releases) · [English](README.md)
 
-[English](README.md) · [最新正式版下载](https://github.com/styayur/publishing-workbench/releases/latest)
+[![Windows 桌面预览示例文章（v0.2.1）](docs/assets/desktop-preview-v0.2.1.png)](docs/README_SCREENSHOTS.md)
 
-轻量、本地优先的 CMS-agnostic 发布工作台。Tauri 2 + Rust + React / TypeScript。编辑或导入 Markdown / MDX / Canonical JSON，由能力声明和配置 schema 驱动扩展 GUI。
+## 第一篇草稿
 
-**Atelier 正式版面向 Windows x64。** 提供可靠发布日志、远端映射、SQLite、素材 SHA-256 去重和 Git Content / Digital Garden profile。WordPress、微信公众号和 Generic REST 保留原有适配。没有账号系统、云数据库或生产部署客户端。
+对照 `SHA256SUMS` 核验便携 ZIP，解压后运行 `publishing-workbench.exe`。需要 WebView2，程序未签名，不会自动更新。
 
-v0.2.1 修复 Git 输出中引用式 Markdown / raw HTML 图片的 URL 替换，保留代码示例不变；已有 v0.2.0 标签保留，建议使用最新修正版。
+1. 在 Editor 编辑，或导入 MD / MDX / JSON。新建文章生成 UUID；修改标题/slug 保留 article_id。导出 JSON 保留 ID。桌面「从本地路径导入」用规范源路径复用 ID；浏览器文件上传的 Markdown 每次视为新文章。重复发布应使用原工作台文章或导出的 JSON。
+2. 在 Extensions 保存配置并测试连接。Git Content 可自动探测附近有 `engine.lock.json` 与内容目录的 Digital Garden 仓库，建议需手动保存；不猜测不存在的路径。
+3. 在 Preview 检查内容；本地图片由 Rust 转成 data URL，不上传。MDX 作为文本保存，预览不执行 JSX。
+4. 在 Publish 选择目标，默认草稿。页面显示 create/update、当前步骤、素材复用/上传和结果。直接 publish/delete 需要在 GUI 确认。
+5. 失败任务在 Publish History 使用 Retry / Resume。任务保留原内容、素材快照和 job_id；调整编辑器不会修改正在恢复的任务。修正密钥后可以重试；其他配置必须保持原值。
 
-![Publishing Workbench v0.2.1 Windows 桌面程序，正在预览内置示例文章的 Markdown 标题、列表和引用](docs/assets/desktop-preview-v0.2.1.png)
+Settings 设置相对图片的根目录；未设置时，从路径导入的文章使用源文件目录。正文可保留在 MD/MDX 文件中，不需要把数据库作为唯一内容来源。工作台保存文章快照，导出 JSON 不改源文件。
 
-真实桌面预览，使用内置示例数据；不代表远端发布或网站部署成功。[截图来源与重复捕获步骤](docs/README_SCREENSHOTS.md)。
+静态站点请按 [Unified Site](docs/UNIFIED_SITE.md) 或 [Digital Garden](docs/confluence.md) 配置可信构建器。可选的 [Agent 接入](docs/autogenesis.md)需要单独授权。批准草稿后，仍须检查渲染页并授权写入。
 
-## 本地启动
+## 从源码运行
+
+当前源码面向 0.4.2，参见[开发版指南](docs/release-v0.4.2.md)。Windows 以外的平台仍需单独验证。
 
 需要 Node.js 22+、Rust stable、Git。Windows 需要 Microsoft C++ Build Tools 和 WebView2 Runtime；macOS/Linux 按 [Tauri 官方 prerequisites](https://v2.tauri.app/start/prerequisites/) 安装平台依赖。
 
@@ -32,50 +38,16 @@ npm run tauri -- dev
 ```sh
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --locked --manifest-path src-tauri/Cargo.toml
 npm test
 npm run lint
 npm run build
 npm run tauri -- build
 ```
 
-Windows Release 提供 portable EXE / ZIP，解压运行 EXE；无安装器、自动升级或签名。Linux/macOS 源码可构建，但本次仅验证 Windows。`bundle.active=false` 保留轻量单程序输出，EXE 位于 `src-tauri/target/release/`。
-
-## 使用
-
-1. 在 Editor 编辑，或导入 MD / MDX / JSON。新建文章生成 UUID；修改标题/slug 保留 article_id。导出 JSON 保留 ID。桌面「从本地路径导入」用规范源路径复用 ID；浏览器文件上传的 Markdown 每次视为新文章。重复发布应使用原工作台文章或导出的 JSON。
-2. 在 Extensions 保存配置并测试连接。Git Content 可自动探测附近有 `engine.lock.json` 与内容目录的 Digital Garden 仓库，建议需手动保存；不猜测不存在的路径。
-3. 在 Preview 检查内容；本地图片由 Rust 转成 data URL，不上传。MDX 作为文本保存，预览不执行 JSX。
-4. 在 Publish 选择目标，默认草稿。页面显示 create/update、当前步骤、素材复用/上传和结果。直接 publish/delete 需要在 GUI 确认。
-5. 失败任务在 Publish History 使用 Retry / Resume。任务保留原内容、素材快照和 job_id；调整编辑器不会修改正在恢复的任务。修正密钥后可以重试；其他配置必须保持原值。
-
-Settings 设置相对图片的根目录；未设置时，从路径导入的文章使用源文件目录。正文可保留在 MD/MDX 文件中，不需要把数据库作为唯一内容来源。工作台保存文章快照，导出 JSON 不改源文件。
-
 ## 架构与目录
 
-架构图及唯一维护源见[英文版架构](README.md#architecture)。
-
-桌面 `dispatch` 先进入 `ReliablePublishing::start`，后者选择 Publisher 并调用 transform；不是前端先完成平台转换。内置 Registry 是 Rust trait 分派，不是独立插件进程。SQLite 保存任务、步骤、映射和素材，凭据由桌面端从 OS keyring 读取。
-
-失败后 Retry 使用原任务快照。未知远端结果进入 `needs_reconciliation`，不能保证任意外部 API 恰好执行一次；Git Content 使用文件事务核对恢复。启动把遗留 running 任务标为 interrupted。工作台不执行网站生产部署；可选 Git push 后的 CI 属于目标仓库。现有截图仅证明 v0.2.1 原生预览，后续 CMS 代码不因此被宣称已发布。
-
-[Source evidence and diagram verification](docs/architecture/README.md).
-
-```text
-src-tauri/
-  content/                    # Canonical model / stable article ID
-  core/                       # HTTP/error/config helpers
-  transform/                  # Markdown / sanitized HTML / asset loading
-  storage/                    # SQLite migration + journal + asset registry
-  publishing/reliable.rs      # dispatch / checkpoints / mapping / resume
-  extensions/
-    wordpress/ wechat/ generic_rest/ git_content/
-  desktop.rs                  # Tauri commands, secure credentials, local preview
-src/
-  editor/ preview/ publishing/ extensions/ settings/
-docs/                         # reliability details, validation report
-examples/                     # non-secret config and content
-```
+[架构图](README.md#architecture) · [源码索引与验证](docs/architecture/README.md)
 
 Content Core 包含 article_id、title、slug、summary、body、cover、authors、tags、metadata，额外保留 format 和 source_path。平台规则都在 extension 中。
 
@@ -152,11 +124,7 @@ DGE profile 使用引擎规定的固定目录，错误配置不会写入 publish
 
 Generic Markdown profile 可配置其他目录，输出 article_id，仍要求 draft/private/published 互不重叠。此 profile 不是任意静态站点生成器的完整 frontmatter 适配。
 
-## styayur.co.uk 验证与部署边界
-
-已通过本地 engine.lock / site.config / Git remote 确认内容仓库，生成并更新 `content/drafts/posts/workbench-v02-safe-draft.mdx`，没有 commit/push。锁定引擎运行 validation、staging、public build 和 artifact audit；验证报告见 [docs/validation-v0.2.md](docs/validation-v0.2.md)。
-
-允许的生产流程是：Workbench → Git Content → 内容仓库 → 可选 commit/push → 仓库现有 GitHub Actions → validation → staging → build → artifact audit → Cloudflare Pages → styayur.co.uk。工作台没有 Wrangler 调用，不绕过 publication gate。测试草稿可由用户检查或删除；它不在本次应用 GitHub Release 中。
+工作台只写入目标内容仓库。可选的提交和推送可能触发目标仓库的生产流程。[本地集成验证](docs/validation-v0.2.md)未执行生产部署。
 
 ## 本地数据与安全
 
@@ -166,7 +134,7 @@ SQLite 位于系统 app-data `dev.styayur.publishing-workbench/workbench.sqlite3
 
 ## 限制、贡献与后续工作
 
-Windows x64 便携包依赖 WebView2；没有签名、自动升级或任意外部 API 的恰好一次执行保证。已完成及未完成事项见 [发布说明](docs/release-v0.4.2.md) 和 [可靠性说明](docs/reliability.md)。通过 [Issues](https://github.com/styayur/publishing-workbench/issues) 提交脱敏复现，PR 请运行上述检查并说明未验证的集成；不要提交本地数据库、文章快照或凭据。
+Windows x64 便携包依赖 WebView2；没有签名、自动升级或任意外部 API 的恰好一次执行保证。已完成及未完成事项见 [发行记录](https://github.com/styayur/publishing-workbench/releases) 和 [可靠性说明](docs/reliability.md)。通过 [Issues](https://github.com/styayur/publishing-workbench/issues) 提交脱敏复现，PR 请运行上述检查并说明未验证的集成；不要提交本地数据库、文章快照或凭据。
 
 ## 许可证
 

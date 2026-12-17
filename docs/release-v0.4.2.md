@@ -2,11 +2,11 @@
 
 ## Windows x64
 
-Download the portable ZIP and SHA256SUMS from the same [stable release](https://github.com/styayur/publishing-workbench/releases/latest).
+These instructions apply to 0.4.2 builds. Check [Releases](https://github.com/styayur/publishing-workbench/releases) for availability. Use the portable ZIP and SHA256SUMS from the same version.
 Compare `Get-FileHash .\publishing-workbench-v0.4.2-windows-x64.zip` with the matching line before extraction.
 Run publishing-workbench.exe with WebView2 installed. Unsigned. A digest checks bytes, not publisher identity.
 
-从同一正式版本下载便携包和 SHA256SUMS，先核对上述命令的结果，再解压启动。程序未签名。
+以下说明适用于 0.4.2 构建，请先确认该版本已发布。从同一正式版本下载便携包和 SHA256SUMS，先核对上述命令的结果，再解压启动。程序未签名。
 在 Extensions 选择 Git Content，指定独立干净的目标库，关闭自动提交和推送。
 按 [Unified Site](UNIFIED_SITE.md) 或 [Digital Garden Engine](confluence.md) 配置可信构建器。
 在 Editor 的文章属性中用本地路径导入，检查正文和元数据。只有核对过路径与版本才勾选绑定。

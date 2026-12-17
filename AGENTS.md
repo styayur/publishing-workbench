@@ -44,3 +44,7 @@ Platform-specific, real-device, signing, paid-provider and Windows-native tests 
 - Do not force-push, bypass rulesets, overwrite existing releases/tags/signatures or delete audit evidence.
 - Dependency and public-contract changes require compatibility evidence and authorization consistent with the current task.
 - Use normal pull requests and current required CI. Retired Evidence Gate/R3/R4 approvals are not required.
+
+## Documentation maintenance
+
+Update the existing guide first. Check commands and limitations against the implementation and distinguish published builds from work on main. Keep English and Chinese entry points consistent. Link to the canonical architecture guide and release history. Keep work logs, agent handoffs and historical checklists out of the README. Preserve unique evidence and verify links and automation before removing a document.
