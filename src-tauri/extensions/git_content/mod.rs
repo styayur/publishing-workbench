@@ -425,22 +425,33 @@ struct Transaction {
     changes: Vec<Change>,
     phase: String,
 }
+fn read_optional(path: &Path) -> Result<Option<Vec<u8>>> {
+    match fs::read(path) {
+        Ok(b) => Ok(Some(b)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(Error::new(
+            "git_pending",
+            "无法读取目标，请检查权限与文件占用。",
+        )),
+    }
+}
 fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
     let parent = path
         .parent()
         .ok_or_else(|| Error::new("git", "路径无父目录"))?;
     fs::create_dir_all(parent).map_err(|_| Error::new("git", "无法建立内容目录"))?;
-    let temp = path.with_extension(format!("wb-{}.tmp", uuid::Uuid::new_v4()));
     use std::io::Write;
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&temp)
+    let mut file = tempfile::NamedTempFile::new_in(parent)
         .map_err(|_| Error::new("git", "无法写入临时文件"))?;
     file.write_all(data)
-        .and_then(|_| file.sync_all())
+        .and_then(|_| file.as_file().sync_all())
         .map_err(|_| Error::new("git", "内容写入失败"))?;
-    fs::rename(&temp, path).map_err(|_| Error::new("git", "无法原子替换内容文件"))?;
+    file.persist(path).map_err(|_| {
+        Error::new(
+            "git_pending",
+            "文件替换失败。请关闭占用文件的程序，再从历史重试。",
+        )
+    })?;
     Ok(())
 }
 fn dirty(root: &Path) -> Result<Vec<String>> {
@@ -851,6 +862,22 @@ impl Publisher for GitContent {
             )?;
             tx
         };
+        if !matches!(tx.phase.as_str(), "prepared" | "written" | "complete") {
+            return Err(Error::new("git_conflict", "事务状态异常，请核对备份。"));
+        }
+        let mut needs_write = false;
+        // A written transaction may only finish its receipt or Git operation.
+        // Never replay a write over a user rollback. Check all paths first.
+        for change in &tx.changes {
+            let current = read_optional(&checked_path(&root, &change.path)?)?;
+            needs_write |= current != change.after;
+            if current != change.after && (tx.phase != "prepared" || current != change.before) {
+                return Err(Error::new(
+                    "git_conflict",
+                    "事务文件已被修改或恢复，请核对备份。",
+                ));
+            }
+        }
         // Check the actual transaction (including staged assets and moves) before
         // mutating any destination. Receipt-only recovery never publishes again.
         let unified = option(cfg, "profile", "Digital Garden Engine") == "Unified Site";
@@ -865,6 +892,7 @@ impl Publisher for GitContent {
                     .try_exists()
                     .unwrap_or(true))
             && tx.phase == "prepared"
+            && needs_write
             && tx
                 .changes
                 .iter()
@@ -877,6 +905,12 @@ impl Publisher for GitContent {
                 .filter(|v| v["plan"] == job)
                 .and_then(|v| v["input"].as_str())
                 .map(str::to_owned);
+            let issued = p
+                .content
+                .metadata
+                .get("_garden_gate")
+                .and_then(|v| v["issued"].as_i64());
+            let reviewed = expected.is_some();
             let root_copy = root.clone();
             let changes = tx.changes.clone();
             tokio::task::spawn_blocking(move || {
@@ -884,6 +918,14 @@ impl Publisher for GitContent {
             })
             .await
             .map_err(|_| Error::new("garden_build", "构建任务中断"))??;
+            if reviewed
+                && issued.is_none_or(|t| !(0..300).contains(&storage::now().saturating_sub(t)))
+            {
+                return Err(Error::new(
+                    "conflict",
+                    "授权已过期，请核对本地文件并为新提案重新授权。",
+                ));
+            }
         }
         let owned: BTreeSet<_> = tx.changes.iter().map(|c| c.path.clone()).collect();
         for dirty in dirty(&root)? {
@@ -893,8 +935,10 @@ impl Publisher for GitContent {
         }
         for change in &tx.changes {
             let file = checked_path(&root, &change.path)?;
-            let current = fs::read(&file).ok();
-            if current != change.before && current != change.after {
+            let current = read_optional(&file)?;
+            if current != change.after
+                && (!needs_write || tx.phase != "prepared" || current != change.before)
+            {
                 return Err(Error::new(
                     "git_conflict",
                     "文件在事务后被用户修改，已停止并保留备份",

@@ -23,8 +23,11 @@ def run():
     binaries = Path(os.environ["WORKBENCH_TEST_BIN"]).resolve()
     engine = Path(os.environ["WORKBENCH_UNIFIED_ENGINE"]).resolve()
     revision = os.environ["WORKBENCH_UNIFIED_REVISION"]
+    initial_exports = set((engine/".build").glob("workbench-build-*"))
     work = Path(tempfile.mkdtemp(prefix="unified-"))
-    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "NUL",
+    tasks = work/"tasks"
+    tasks.mkdir()
+    env = {**os.environ, "TEMP": str(tasks), "TMP": str(tasks), "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "NUL",
            "GIT_ALLOW_PROTOCOL": "file", "GIT_TERMINAL_PROMPT": "0",
            "WORKBENCH_DATA_DIR": str(work), "WEBVIEW2_USER_DATA_FOLDER": str(work/"webview")}
 
@@ -140,6 +143,8 @@ ATELIER_PROOF_ONE
             git(target, "commit", "-qam", "restored fixture")
             preview = gate(plan)
             assert "ATELIER_PROOF_ONE" in preview["rendered"] and not published.exists()
+            assert gate(plan, dict(preview, issued=preview["issued"]-301)) == "conflict"
+            assert not published.exists()
             stale = target/"content/drafts/changed.txt"
             stale.write_text("changed")
             assert gate(plan, preview) == "git_dirty" and not published.exists()
@@ -177,9 +182,27 @@ ATELIER_PROOF_ONE
             assert "ATELIER_PROOF_TWO" not in published.read_text()
             assert gate(update, second)["status"] == "success"
             assert published.read_bytes() == second["document"].encode()
+            git(target, "add", "content/published/posts/atelier-proof.md")
+            git(target, "commit", "-qm", "reviewed revision")
+            third = agent("propose_changes", source_id="demo",
+                          version=hashlib.sha256((source/path).read_bytes()).hexdigest(),
+                          path=path, body=body+"\nATELIER_PROOF_THREE\n")
+            approve(third)
+            proof3 = gate(third)
+            assert "ATELIER_PROOF_THREE" in proof3["rendered"]
+            # A normal Windows handle denies replacement, but permits reading.
+            with published.open("rb"):
+                assert gate(third, proof3)["status"] != "success"
+                assert published.read_bytes() == second["document"].encode()
+            assert invoke("retry_job", jobId=third["plan_id"])["status"] == "success"
+            assert published.read_bytes() == proof3["document"].encode()
+            assert gate(third)["receipt"]
+            assert invoke("retry_job", jobId=third["plan_id"])["status"] == "success"
+            assert not list(tasks.glob("workbench-build-*"))
+            assert set((engine/".build").glob("workbench-build-*")) == initial_exports
             with sqlite3.connect(work/"workbench.sqlite3") as db:
                 assert db.execute("SELECT count(*) FROM remote_mappings").fetchone()[0] == 1
-                for item in (plan, update):
+                for item in (plan, update, third):
                     job = json.loads(db.execute("SELECT job_json FROM publish_jobs WHERE job_id=?",
                         [item["plan_id"]]).fetchone()[0])
                     proof = job["content"]["metadata"]["_garden_gate"]
@@ -187,7 +210,7 @@ ATELIER_PROOF_ONE
                     assert len(proof["artifact"]) == 64 and job["status"] == "success"
             assert not errors and not git(target, "remote")
             assert not git(engine, "status", "--porcelain")
-            print("Second revision and durable proof on one mapping passed", flush=True)
+            print("Two revisions, recovery, cleanup and durable proof on one mapping passed", flush=True)
             browser.close()
     finally:
         proc.terminate()

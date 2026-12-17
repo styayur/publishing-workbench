@@ -79,3 +79,38 @@ clones the engine locally, disconnects the clone, checks a broken link, confirms
 a synthetic article through WebView2 and updates the same mapping. Treat the
 temporary profile, clone and any diagnostics as confidential and remove the
 temporary directory after verification. Never run this test against production.
+
+## Atelier Final
+
+Keep only reviewed files in the engine. Untracked files and unexpected ignored paths block use.
+The static gate fingerprints installed files, including same-version changes. Installation itself
+must be trusted. Git internals, out and .build are outside the byte manifest. Do not load code from
+them. A restricted child environment and temporary directories do not isolate processes from other
+files accessible to the same account or from the network. Use a separate low-privilege account
+without production credentials. Windows taskkill attempts tree termination on timeout, but a detached
+child may survive. Job Objects would improve lifetime control and would still require separate access
+controls. No kernel sandbox or network filter is provided.
+
+WORKBENCH_BUILD_TIMEOUT_SECONDS may shorten the 300 second maximum. Build directories use a random
+workbench-build- prefix and a .workbench-task marker under TEMP and the engine .build folder. Normal
+exit uses scoped cleanup. After interruption, stop all builds, check the marker, owner, ACL, parent,
+process status and all descendants for reparse points. Quarantine unexpected paths. Preserve journal
+evidence and obtain explicit permission before removing an abandoned directory. Never sweep a prefix.
+Old pending grants may require a new review after upgrade.
+
+### Publication check before pushing
+
+A successful content projection can still fail full-site checks. For example,
+an archive may require a category derived from an edition identifier. If the
+site requires identifiers or language, stop at draft approval in Agent. Import
+the reviewed draft into Editor, fill the site's metadata and matching slug, then
+use the manual publication action. For an already mapped local article, import
+its marked file and verify the same article ID before updating. Inspect the
+move and check that no duplicate remains. Run the site's own complete build
+and contract tests on a disposable copy before pushing. A failed full build
+blocks promotion even if the Workbench preview succeeded.
+
+内容核对只覆盖候选内容。若归档页依赖文章标识或语言，请在 Agent 批准草稿后转入 Editor，
+由作者填写站点要求的标识、语言及匹配的 slug，走人工出版。已有映射要导入含归属标记的
+原文件，核对文章 ID 和移动结果。推送前在独立副本运行完整构建与站点契约测试。
+若整站检查失败，停止推送，保留本地记录并修订。

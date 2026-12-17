@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes target the current `main` branch and the latest published prerelease line. v0.2.x is an alpha/preview line, not a stable-support promise.
+Security fixes target the current `main` branch and the latest stable Atelier release. v0.2.x is an alpha/preview line, not a stable-support promise.
 
 ## Report privately
 

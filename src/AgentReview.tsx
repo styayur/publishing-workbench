@@ -474,7 +474,8 @@ export function AgentReview({ content }: { content: Content }) {
                   <h3>出版到本地数字花园</h3>
                   <p>
                     请使用独立、干净的 Git
-                    仓库。核对时将完整构建候选站点、检查链接并审计产物。
+                    仓库。这里只核对候选内容。若站点要求分类或语言，请先在
+                    Editor 补齐元数据并走人工出版。
                   </p>
                   <button onClick={() => publish(review.plan_id)}>
                     核对出版稿与任务状态
@@ -488,7 +489,7 @@ export function AgentReview({ content }: { content: Content }) {
                       {publication.confirmation && (
                         <>
                           <p>
-                            完整构建、内部链接与产物审计已通过。请在五分钟内确认。
+                            候选内容构建、链接检查与产物审计通过。仍须独立运行整站检查。请在五分钟内确认。
                           </p>
                           <details>
                             <summary>导出页面 SHA-256</summary>
