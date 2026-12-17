@@ -1,14 +1,14 @@
 # Publishing Workbench
 
-[v0.4.1 · 统一站点构建预览与双语文章回写](docs/release-v0.4.1.md) · [Atelier 工坊 · 写作、协作与迁移](docs/release-v0.4.0.md)
+[Atelier Final · 日常使用与升级](docs/release-v0.4.2.md) · [Atelier 工坊 · 写作、协作与迁移](docs/release-v0.4.0.md)
 
 [Autogenesis 候选版](docs/release-v0.3.0.md) · [MCP 配置、人工审核与迁移](docs/autogenesis.md)
 
-[English](README.md) · [v0.2.1 预发布下载](https://github.com/styayur/publishing-workbench/releases/tag/v0.2.1)
+[English](README.md) · [最新正式版下载](https://github.com/styayur/publishing-workbench/releases/latest)
 
 轻量、本地优先的 CMS-agnostic 发布工作台。Tauri 2 + Rust + React / TypeScript。编辑或导入 Markdown / MDX / Canonical JSON，由能力声明和配置 schema 驱动扩展 GUI。
 
-**Alpha：v0.2.1 是已发布的 MVP 预发布版，不是稳定版。** 提供可靠发布日志、远端映射、SQLite、素材 SHA-256 去重和 Git Content / Digital Garden profile。WordPress、微信公众号和 Generic REST 保留原有适配。没有账号系统、云数据库或生产部署客户端。
+**Atelier 正式版面向 Windows x64。** 提供可靠发布日志、远端映射、SQLite、素材 SHA-256 去重和 Git Content / Digital Garden profile。WordPress、微信公众号和 Generic REST 保留原有适配。没有账号系统、云数据库或生产部署客户端。
 
 v0.2.1 修复 Git 输出中引用式 Markdown / raw HTML 图片的 URL 替换，保留代码示例不变；已有 v0.2.0 标签保留，建议使用最新修正版。
 
@@ -166,7 +166,7 @@ SQLite 位于系统 app-data `dev.styayur.publishing-workbench/workbench.sqlite3
 
 ## 限制、贡献与后续工作
 
-当前是 Windows MVP 预览版；没有签名、自动升级或任意外部 API 的恰好一次执行保证。已完成及未完成事项见 [发布说明](docs/release-v0.2.1.md) 和 [可靠性说明](docs/reliability.md)。通过 [Issues](https://github.com/styayur/publishing-workbench/issues) 提交脱敏复现，PR 请运行上述检查并说明未验证的集成；不要提交本地数据库、文章快照或凭据。
+Windows x64 便携包依赖 WebView2；没有签名、自动升级或任意外部 API 的恰好一次执行保证。已完成及未完成事项见 [发布说明](docs/release-v0.4.2.md) 和 [可靠性说明](docs/reliability.md)。通过 [Issues](https://github.com/styayur/publishing-workbench/issues) 提交脱敏复现，PR 请运行上述检查并说明未验证的集成；不要提交本地数据库、文章快照或凭据。
 
 ## 许可证
 

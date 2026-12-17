@@ -58,6 +58,130 @@ fn configured(key: &str) -> Result<PathBuf> {
     io(path.canonicalize())
 }
 
+// Create an empty, named task directory and restrict it before copying any input.
+// TempDir owns only this allocation. Never sweep sibling or abandoned directories.
+fn scratch(parent: &Path) -> Result<tempfile::TempDir> {
+    if !safe(parent)?.is_dir() {
+        return Err(invalid());
+    }
+    let dir = io(tempfile::Builder::new()
+        .prefix("workbench-build-")
+        .rand_bytes(16)
+        .tempdir_in(parent))?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let system = PathBuf::from(env::var_os("SystemRoot").ok_or_else(invalid)?).join("System32");
+        let user = io(Command::new(system.join("whoami.exe"))
+            .args(["/user", "/fo", "csv", "/nh"])
+            .creation_flags(0x08000000)
+            .output())?;
+        let row = String::from_utf8_lossy(&user.stdout);
+        let sid = row
+            .trim()
+            .rsplit(',')
+            .next()
+            .ok_or_else(invalid)?
+            .trim_matches('"');
+        if !user.status.success()
+            || !sid.starts_with("S-1-")
+            || !sid[4..].bytes().all(|c| c.is_ascii_digit() || c == b'-')
+        {
+            return Err(invalid());
+        }
+        let acl = io(Command::new(system.join("icacls.exe"))
+            .arg(dir.path())
+            .args([
+                "/inheritance:r",
+                "/grant:r",
+                &format!("*{sid}:(OI)(CI)F"),
+                "*S-1-5-18:(OI)(CI)F",
+            ])
+            .creation_flags(0x08000000)
+            .output())?;
+        if !acl.status.success() {
+            return Err(invalid());
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        io(fs::set_permissions(
+            dir.path(),
+            fs::Permissions::from_mode(0o700),
+        ))?;
+    }
+    if !safe(dir.path())?.is_dir() {
+        return Err(invalid());
+    }
+    io(fs::write(
+        dir.path().join(".workbench-task"),
+        format!("v1 {}\n", std::process::id()),
+    ))?;
+    Ok(dir)
+}
+
+// Include installed bytes, not just npm's record of the installation. Build
+// outputs and Git internals are never executable inputs of this contract.
+fn static_inputs(engine: &Path) -> Result<String> {
+    let ignored = git(
+        engine,
+        &[
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+            "-z",
+        ],
+    )?;
+    if ignored.split('\0').any(|p| {
+        !p.is_empty()
+            && !["node_modules/", ".build/", "out/"]
+                .iter()
+                .any(|prefix| p.starts_with(prefix))
+            && !p.ends_with("__pycache__/")
+    }) {
+        return Err(Error::new(
+            "garden_engine",
+            "独立引擎含未审核的忽略文件，请使用干净副本。",
+        ));
+    }
+    let entry = "scripts/build-static.mjs";
+    let mut files = BTreeMap::new();
+    let mut dirs = vec![PathBuf::new()];
+    while let Some(rel) = dirs.pop() {
+        for item in io(fs::read_dir(engine.join(&rel)))? {
+            let file = io(item)?;
+            let path = rel.join(file.file_name());
+            let meta = safe(&file.path())?;
+            let key = path.to_str().ok_or_else(invalid)?.replace('\\', "/");
+            if matches!(key.as_str(), ".git" | ".build" | "out") {
+                continue;
+            }
+            if meta.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let bytes = io(fs::read(file.path()))?;
+            if key == entry
+                && std::str::from_utf8(&bytes)
+                    .map_err(|_| invalid())?
+                    .replace("\r\n", "\n")
+                    != git(engine, &["show", "HEAD:scripts/build-static.mjs"])?
+                        .replace("\r\n", "\n")
+            {
+                return Err(invalid());
+            }
+            files.insert(key, hash(&bytes));
+        }
+    }
+    if !files.contains_key(entry) {
+        return Err(invalid());
+    }
+    Ok(hash(json!(files).to_string().as_bytes()))
+}
+
 fn copy_tree(
     source: &Path,
     dest: &Path,
@@ -114,7 +238,7 @@ struct Projection {
     _lock: fs::File,
 }
 impl Projection {
-    fn new(root: &Path, changes: &[Change], unified: bool) -> Result<Self> {
+    fn new(root: &Path, changes: &[Change], unified: bool, resume: bool) -> Result<Self> {
         let engine = configured(if unified {
             "WORKBENCH_UNIFIED_ENGINE"
         } else {
@@ -123,7 +247,7 @@ impl Projection {
         let revision = revision(unified)?;
         let node = configured("WORKBENCH_GARDEN_NODE")?;
         let root = io(root.canonicalize())?;
-        let tmp = io(tempfile::tempdir())?;
+        let tmp = scratch(&env::temp_dir())?;
         let scratch = io(tmp.path().canonicalize())?;
         if engine.starts_with(&root)
             || root.starts_with(&engine)
@@ -198,6 +322,20 @@ impl Projection {
         if io(source.try_exists())? {
             copy_tree(&source, &input, Path::new(""), &mut files)?
         }
+        // On resume, an earlier rename may have succeeded before the journal
+        // checkpoint. Reconstruct the preimage only for a verified completed step.
+        let mut before = files.clone();
+        for change in changes {
+            let key = change.path.strip_prefix("content/").ok_or_else(invalid)?;
+            if resume && files.get(key) == change.after.as_deref().map(hash).as_ref() {
+                if let Some(data) = &change.before {
+                    before.insert(key.to_owned(), hash(data));
+                } else if change.after.is_some() {
+                    before.remove(key);
+                }
+            }
+        }
+        let original = hash(json!(before).to_string().as_bytes());
         let canonical = io(input.canonicalize())?;
         for change in changes {
             let key = change.path.strip_prefix("content/").ok_or_else(invalid)?;
@@ -214,10 +352,11 @@ impl Projection {
         let fingerprint = hash(
             json!([
                 if unified {
-                    format!("static:{revision}")
+                    format!("static:{revision}:{}", static_inputs(&engine)?)
                 } else {
                     revision.clone()
                 },
+                original,
                 hash(&inventory),
                 engine,
                 node,
@@ -251,7 +390,7 @@ impl Projection {
             if !safe(&base)?.is_dir() {
                 return Err(invalid());
             }
-            Some(io(tempfile::tempdir_in(base))?)
+            Some(scratch(&base)?)
         } else {
             None
         };
@@ -282,6 +421,23 @@ impl Projection {
                 cmd.env(key, v);
             }
         }
+        if self.unified {
+            for key in [
+                "TEMP",
+                "TMP",
+                "HOME",
+                "USERPROFILE",
+                "APPDATA",
+                "LOCALAPPDATA",
+            ] {
+                cmd.env(key, self.tmp.path());
+            }
+            let mut paths = vec![self.node.parent().ok_or_else(invalid)?.to_owned()];
+            if let Some(os) = env::var_os("SystemRoot") {
+                paths.push(PathBuf::from(os).join("System32"));
+            }
+            cmd.env("PATH", env::join_paths(paths).map_err(|_| invalid())?);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -303,12 +459,18 @@ impl Projection {
             .stdout(io(fs::File::create(&stdout))?)
             .spawn()
             .map_err(|_| failed())?;
+        let timeout = env::var("WORKBENCH_BUILD_TIMEOUT_SECONDS")
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|n| (1..=300).contains(n))
+            .unwrap_or(300);
         let started = Instant::now();
         let result = loop {
-            if let Some(status) = child.try_wait().map_err(|_| failed())? {
+            let poll = child.try_wait();
+            if let Ok(Some(status)) = poll {
                 break status;
             }
-            if started.elapsed() >= Duration::from_secs(300) {
+            if poll.is_err() || started.elapsed() >= Duration::from_secs(timeout) {
                 #[cfg(windows)]
                 {
                     use std::os::windows::process::CommandExt;
@@ -323,7 +485,7 @@ impl Projection {
                 let _ = child.wait();
                 return Err(Error::new(
                     "garden_timeout",
-                    "构建超过五分钟。请检查引擎进程和依赖后重新核对。",
+                    "构建超时或进程状态不可用。请检查引擎进程和依赖后重新核对。",
                 ));
             }
             std::thread::sleep(Duration::from_millis(100));
@@ -350,6 +512,10 @@ impl Projection {
         } else {
             output.join("index.html")
         };
+        for ancestor in page.ancestors().take_while(|p| *p != output) {
+            safe(ancestor)?;
+        }
+        safe(&output)?;
         let bytes = fs::read(page).map_err(|_| failed())?;
         if bytes.is_empty() {
             return Err(failed());
@@ -432,7 +598,7 @@ pub(crate) fn preview(
             after: None,
         });
     }
-    let projection = Projection::new(root, &changes, unified)?;
+    let projection = Projection::new(root, &changes, unified, false)?;
     let page = if build {
         Some(projection.build(Some(slug))?)
     } else {
@@ -447,7 +613,7 @@ pub(super) fn enforce(
     expected: Option<&str>,
     unified: bool,
 ) -> Result<()> {
-    let projection = Projection::new(root, changes, unified)?;
+    let projection = Projection::new(root, changes, unified, expected.is_some())?;
     if let Some(input) = expected {
         if input != projection.fingerprint {
             return Err(Error::new("conflict", "构建输入已变化，请重新审核。"));
@@ -456,7 +622,7 @@ pub(super) fn enforce(
         projection.build(None)?;
         let before = projection.fingerprint.clone();
         drop(projection);
-        if Projection::new(root, changes, unified)?.fingerprint != before {
+        if Projection::new(root, changes, unified, expected.is_some())?.fingerprint != before {
             return Err(invalid());
         }
     }

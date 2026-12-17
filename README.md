@@ -1,12 +1,12 @@
 # Publishing Workbench
 
-[v0.4.1 · Unified Site static preview and edition metadata](docs/release-v0.4.1.md) · [Atelier · writing, agent handoff and migration](docs/release-v0.4.0.md)
+[Atelier Final · operator guide](docs/release-v0.4.2.md) · [Atelier · writing, agent handoff and migration](docs/release-v0.4.0.md)
 
 [Confluence release notes](docs/release-v0.3.2.md) · [Operator guide](docs/confluence.md) · [Autogenesis candidate](docs/release-v0.3.0.md) · [MCP setup, operator review and migration](docs/autogenesis.md)
 
 A local-first desktop workbench for editing Markdown/MDX and publishing through configured CMS or Git content adapters.
 
-[简体中文](README.zh-CN.md) · [v0.2.1 prerelease](https://github.com/styayur/publishing-workbench/releases/tag/v0.2.1) · [Release notes](docs/release-v0.2.1.md)
+[简体中文](README.zh-CN.md) · [Latest stable download](https://github.com/styayur/publishing-workbench/releases/latest) · [Release notes](docs/release-v0.4.2.md)
 
 See the [Confluence operator guide](docs/confluence.md) before enabling Digital Garden publication. The Tauri 2, Rust and React/TypeScript app keeps a SQLite publishing journal, remote mappings and asset receipts locally. It has no account system, cloud database or production deployment client. Later default-branch changes are not automatically included in the download.
 
@@ -105,11 +105,11 @@ SQLite, its WAL/lock files and asset cache live in app data under `dev.styayur.p
 
 Content and image snapshots on local disk are not additionally encrypted. Credentials are kept out of SQLite/Git, but users must still protect local data and review material before sharing reports. Requests allow HTTPS or loopback HTTP without following redirects. The Git adapter does not execute MDX, while a destination site's build may execute trusted MDX content.
 
-Current limits include unsigned preview binaries, no auto-update, process/platform integration requiring independent validation, and no universal exactly-once remote operation guarantee. Recovery and destination-specific behavior are detailed in the [reference](README.zh-CN.md) and [reliability guide](docs/reliability.md).
+Current limits include unsigned Windows binaries, no auto-update, process/platform integration requiring independent validation, and no universal exactly-once remote operation guarantee. Recovery and destination-specific behavior are detailed in the [reference](README.zh-CN.md) and [reliability guide](docs/reliability.md).
 
 ## Contributing and next work
 
-Use [Issues](https://github.com/styayur/publishing-workbench/issues) for redacted reproductions, including version, adapter and failed step. Run applicable checks for a PR and identify untested integrations. Keep databases, article snapshots and credentials out of commits. [Release notes](docs/release-v0.2.1.md) and the reliability guide distinguish implemented behavior from remaining work; this preview makes no delivery-date promise.
+Use [Issues](https://github.com/styayur/publishing-workbench/issues) for redacted reproductions, including version, adapter and failed step. Run applicable checks for a PR and identify untested integrations. Keep databases, article snapshots and credentials out of commits. [Release notes](docs/release-v0.4.2.md) and the reliability guide distinguish implemented behavior from remaining work.
 
 ## License
 

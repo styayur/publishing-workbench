@@ -2,7 +2,7 @@
 rust-version = "1.92"
 default-run = "publishing-workbench"
 name = "publishing-workbench"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 description = "Local CMS-agnostic publishing workbench"
 license = "AGPL-3.0-only"

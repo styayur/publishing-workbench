@@ -79,3 +79,21 @@ clones the engine locally, disconnects the clone, checks a broken link, confirms
 a synthetic article through WebView2 and updates the same mapping. Treat the
 temporary profile, clone and any diagnostics as confidential and remove the
 temporary directory after verification. Never run this test against production.
+
+## Atelier Final
+
+Keep only reviewed files in the engine. Untracked files and unexpected ignored paths block use.
+The static gate fingerprints installed files, including same-version changes. Installation itself
+must be trusted. Git internals, out and .build are outside the byte manifest. Do not load code from
+them. A restricted child environment and temporary directories do not isolate processes from other
+files accessible to the same account or from the network. Use a separate low-privilege account
+without production credentials. Windows taskkill attempts tree termination on timeout, but a detached
+child may survive. Job Objects would improve lifetime control and would still require separate access
+controls. No kernel sandbox or network filter is provided.
+
+WORKBENCH_BUILD_TIMEOUT_SECONDS may shorten the 300 second maximum. Build directories use a random
+workbench-build- prefix and a .workbench-task marker under TEMP and the engine .build folder. Normal
+exit uses scoped cleanup. After interruption, stop all builds, check the marker, owner, ACL, parent,
+process status and all descendants for reparse points. Quarantine unexpected paths. Preserve journal
+evidence and obtain explicit permission before removing an abandoned directory. Never sweep a prefix.
+Old pending grants may require a new review after upgrade.
