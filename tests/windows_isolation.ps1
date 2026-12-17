@@ -24,11 +24,13 @@ $plan = & $agent propose_changes $data | ConvertFrom-Json
 if (!$plan.plan_id) { throw 'Proposal failed' }
 '{"sources":{}}' | Set-Content $env:WORKBENCH_AGENT -Encoding utf8NoBOM
 $read = & $agent inspect_plan (@{plan_id=$plan.plan_id}|ConvertTo-Json -Compress) | ConvertFrom-Json
-if ($read.error.code -ne 'denied' -or $read.plan) { throw 'Plan visible after revocation' }
+if ($LASTEXITCODE -ne 1 -or $read.error.code -ne 'denied' -or $read.plan) { throw 'Plan visible after revocation' }
 $asset = & $agent read_asset (@{asset_id=$assets.asset_id}|ConvertTo-Json -Compress) | ConvertFrom-Json
-if ($asset.error.code -ne 'not_found' -or $asset.untrusted_content) { throw 'Asset visible after revocation' }
+if ($LASTEXITCODE -ne 1 -or $asset.error.code -ne 'not_found' -or $asset.untrusted_content) { throw 'Asset visible after revocation' }
 $paths = @($draft,$env:WORKBENCH_AGENT,"$vault\review.agent.sqlite3")
 foreach ($path in $paths) { if (![IO.File]::ReadAllBytes($path).Length) { throw 'Operator read failed' } }
+# Both denials must exit 1. Consume the expected CLI result before the runner checks it.
+$global:LASTEXITCODE = 0
 # Check DACL enforcement under an actual second Windows account with an independent Windows logon token.
 $name = 'wb' + [guid]::NewGuid().ToString('N').Substring(0,12)
 $password = ConvertTo-SecureString ([guid]::NewGuid().ToString('N')+'!aA9') -AsPlainText -Force
