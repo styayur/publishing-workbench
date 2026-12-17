@@ -2729,7 +2729,7 @@ dependencies = [
 
 [[package]]
 name = "publishing-workbench"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "ammonia",
  "async-trait",

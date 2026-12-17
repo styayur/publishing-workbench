@@ -189,7 +189,7 @@ export default function App() {
         <div className="sidebar-foot">
           <span className="local-dot" /> 本地优先
           <p>
-            <small>v0.4.0 · 工坊</small>
+            <small>v0.4.1 · 工坊</small>
           </p>
         </div>
       </aside>

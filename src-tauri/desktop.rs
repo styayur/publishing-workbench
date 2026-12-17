@@ -466,9 +466,10 @@ fn detect_gardens() -> Vec<Value> {
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let directory = std::env::var_os("WORKBENCH_DATA_DIR")
-                .map(std::path::PathBuf::from)
-                .unwrap_or(app.path().app_data_dir()?);
+            let directory = match std::env::var_os("WORKBENCH_DATA_DIR") {
+                Some(path) => std::path::PathBuf::from(path),
+                None => app.path().app_data_dir()?,
+            };
             std::fs::create_dir_all(&directory)?;
             let store = Arc::new(Store::open(directory.join("workbench.sqlite3"))?);
             let raw = match store.setting("workspace")? {
@@ -577,7 +578,6 @@ async fn garden_publication(
     for (key, expected) in [
         ("auto_push", "false"),
         ("auto_commit", "false"),
-        ("profile", "Digital Garden Engine"),
         ("content_kind", "Writing"),
         ("published_posts_path", "content/published/posts"),
     ] {
@@ -588,6 +588,16 @@ async fn garden_publication(
             ));
         }
     }
+    let unified = match cfg.get("profile").and_then(Value::as_str) {
+        Some("Unified Site") => true,
+        Some("Digital Garden Engine") => false,
+        _ => {
+            return Err(Error::new(
+                "configuration",
+                "请选择 Unified Site 或 Digital Garden Engine。",
+            ))
+        }
+    };
     if !crate::transform::image_sources(&content.body).is_empty() {
         return Err(Error::new(
             "asset",
@@ -624,13 +634,14 @@ async fn garden_publication(
     if !build && issued.is_none_or(|t| !(0..300).contains(&now().saturating_sub(t))) {
         return Err(invalid());
     }
-    let (input, output) = tokio::task::spawn_blocking(move || {
+    let (input, output, engine) = tokio::task::spawn_blocking(move || {
         crate::extensions::git_content::gate::preview(
             &root,
             &slug,
             &candidate,
             previous.as_deref(),
             build,
+            unified,
         )
     })
     .await
@@ -673,7 +684,10 @@ async fn garden_publication(
     content
         .metadata
         .insert("workbench_revision".into(), source["revision"].clone());
-    content.metadata.insert("_garden_gate".into(),json!({"plan":plan_id,"input":input,"artifact":artifact,"issued":at,"engine":crate::extensions::git_content::gate::ENGINE}));
+    content.metadata.insert(
+        "_garden_gate".into(),
+        json!({"plan":plan_id,"input":input,"artifact":artifact,"issued":at,"engine":engine}),
+    );
     let job = state.reliable.publish_plan(&plan_id, content, &cfg).await?;
     Ok(json!({"status":job.status,"error":job.error,"receipt":job.receipt,"target":job.target_id}))
 }

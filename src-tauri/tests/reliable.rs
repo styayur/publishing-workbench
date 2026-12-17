@@ -350,6 +350,49 @@ fn unified_dates_research_and_singletons() {
     assert!(text.contains("engineeringMaturity: \"alpha\""));
     assert!(text.contains("updatedAt: \"2026-10-07\""));
 }
+#[test]
+fn unified_editions_round_trip_only_public_fields() {
+    let unified = cfg(json!({"profile":"Unified Site"}));
+    let mut post = c();
+    post.metadata
+        .extend(cfg(json!({"identifier":"Edition-42","language":"zh",
+        "editorialDate":"2026-10-07","editorialOrder":0,"license":null,
+        "internal_notes":"not for publication"})));
+    let text = document(&post, &unified, "published").unwrap();
+    let fields: Value = serde_yaml_ng::from_str(text.split("---").nth(1).unwrap()).unwrap();
+    for key in [
+        "identifier",
+        "language",
+        "editorialDate",
+        "editorialOrder",
+        "license",
+    ] {
+        assert_eq!(fields.get(key), post.metadata.get(key));
+    }
+    assert!(!text.contains("internal_notes"));
+    assert!(!document(&post, &Config::new(), "published")
+        .unwrap()
+        .contains("identifier:"));
+    post.metadata
+        .insert("license".into(), json!("https://example.invalid/license"));
+    assert!(document(&post, &unified, "published")
+        .unwrap()
+        .contains("https://example.invalid/license"));
+    for (key, value) in [
+        ("language", json!("")),
+        ("identifier", json!(42)),
+        ("license", json!("javascript:alert(1)")),
+        ("license", json!("https://user:secret@example.invalid/")),
+        ("editorialDate", json!("2026-02-30")),
+        ("editorialOrder", json!(-1)),
+        ("editorialOrder", json!(9007199254740992_u64)),
+    ] {
+        let mut bad = post.clone();
+        bad.metadata.insert(key.into(), value);
+        assert!(document(&bad, &unified, "published").is_err());
+    }
+}
+
 #[tokio::test]
 #[ignore = "requires an explicitly supplied real unified-site checkout"]
 async fn unified_site_checkout() {
