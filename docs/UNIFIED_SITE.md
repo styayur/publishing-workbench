@@ -97,3 +97,20 @@ exit uses scoped cleanup. After interruption, stop all builds, check the marker,
 process status and all descendants for reparse points. Quarantine unexpected paths. Preserve journal
 evidence and obtain explicit permission before removing an abandoned directory. Never sweep a prefix.
 Old pending grants may require a new review after upgrade.
+
+### Publication check before pushing
+
+A successful content projection can still fail full-site checks. For example,
+an archive may require a category derived from an edition identifier. If the
+site requires identifiers or language, stop at draft approval in Agent. Import
+the reviewed draft into Editor, fill the site's metadata and matching slug, then
+use the manual publication action. For an already mapped local article, import
+its marked file and verify the same article ID before updating. Inspect the
+move and check that no duplicate remains. Run the site's own complete build
+and contract tests on a disposable copy before pushing. A failed full build
+blocks promotion even if the Workbench preview succeeded.
+
+内容核对只覆盖候选内容。若归档页依赖文章标识或语言，请在 Agent 批准草稿后转入 Editor，
+由作者填写站点要求的标识、语言及匹配的 slug，走人工出版。已有映射要导入含归属标记的
+原文件，核对文章 ID 和移动结果。推送前在独立副本运行完整构建与站点契约测试。
+若整站检查失败，停止推送，保留本地记录并修订。
