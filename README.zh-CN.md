@@ -2,7 +2,7 @@
 
 在 Windows 上编辑 Markdown 或 MDX，在本地预览后发布到 CMS 或 Git 仓库。桌面应用用 SQLite 记录任务进度，方便恢复中断的发布。
 
-[下载 Windows x64 v0.4.1](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.1) · [发行记录](https://github.com/styayur/publishing-workbench/releases) · [English](README.md)
+[下载 Windows x64 v0.4.2](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.2) · [发行记录](https://github.com/styayur/publishing-workbench/releases) · [English](README.md)
 
 [![Windows 桌面预览示例文章（v0.2.1）](docs/assets/desktop-preview-v0.2.1.png)](docs/README_SCREENSHOTS.md)
 
@@ -22,7 +22,7 @@ Settings 设置相对图片的根目录；未设置时，从路径导入的文�
 
 ## 从源码运行
 
-当前源码面向 0.4.2，参见[开发版指南](docs/release-v0.4.2.md)。Windows 以外的平台仍需单独验证。
+升级前请停止应用和 Agent，将两者与内容工作区一起备份。参见 [v0.4.2 升级指南](docs/release-v0.4.2.md)。Windows 以外的平台仍需单独验证。
 
 需要 Node.js 22+、Rust stable、Git。Windows 需要 Microsoft C++ Build Tools 和 WebView2 Runtime；macOS/Linux 按 [Tauri 官方 prerequisites](https://v2.tauri.app/start/prerequisites/) 安装平台依赖。
 
