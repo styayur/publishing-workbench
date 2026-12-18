@@ -2,7 +2,7 @@
 
 Edit Markdown or MDX on Windows, preview it locally and publish to a CMS or Git repository. The desktop app keeps a SQLite journal so you can resume interrupted jobs.
 
-[Download v0.4.1 for Windows x64](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.1) · [Release history](https://github.com/styayur/publishing-workbench/releases) · [简体中文](README.zh-CN.md)
+[Download v0.4.2 for Windows x64](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.2) · [Release history](https://github.com/styayur/publishing-workbench/releases) · [简体中文](README.zh-CN.md)
 
 [![Desktop preview of a sample article on Windows (v0.2.1)](docs/assets/desktop-preview-v0.2.1.png)](docs/README_SCREENSHOTS.md)
 
@@ -68,7 +68,7 @@ Git Content writes through a guarded local transaction and can optionally commit
 
 ## Build from source
 
-The checkout targets 0.4.2. The [development guide](docs/release-v0.4.2.md) describes that checkout.
+Before upgrading, stop the app and Agent and back up both together with your content checkouts. See the [v0.4.2 upgrade guide](docs/release-v0.4.2.md).
 
 To develop from source, install Node.js 22+, stable Rust and Git. Windows also needs Microsoft C++ Build Tools and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for platform dependencies; only Windows native execution has been verified for this preview.
 
