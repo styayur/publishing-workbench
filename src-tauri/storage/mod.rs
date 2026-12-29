@@ -1,3 +1,4 @@
+mod editio;
 use crate::{
     content::Content,
     core::{Error, Result},
@@ -127,6 +128,7 @@ impl Store {
                 .map_err(db_error)?;
             tx.commit().map_err(db_error)?;
         }
+        Self::init_editio(&mut db)?;
         // Process restart cannot assume that a remote request failed.
         db.execute(
             "UPDATE publish_jobs SET status='interrupted' WHERE status='running'",

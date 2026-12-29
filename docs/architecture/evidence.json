@@ -1,6 +1,6 @@
 {
   "source_commit": "2dfc1b516e1b0a544b067c70f87542a080ada7ab",
-  "reviewed_on": "2026-10-09",
+  "reviewed_on": "2026-12-29",
   "diagram_source": "README.md",
   "sources": [
     {
@@ -42,6 +42,26 @@
     {
       "path": "src-tauri/publishing/mod.rs",
       "anchors": ["pub struct Registry", "pub trait Publisher"]
+    },
+    {
+      "path": "src/editio/store.ts",
+      "anchors": ["indexedDB.open", "tx.oncomplete", "native<Edition>"]
+    },
+    {
+      "path": "src-tauri/storage/editio.rs",
+      "anchors": [
+        "edition_revisions",
+        "edition_rescue",
+        "TransactionBehavior::Immediate"
+      ]
+    },
+    {
+      "path": "scripts/shell.mjs",
+      "anchors": ["cache.addAll", "urls.includes"]
+    },
+    {
+      "path": "src-tauri/desktop.rs",
+      "anchors": ["async fn review_edition", "review_document", "publish_plan"]
     }
   ]
 }

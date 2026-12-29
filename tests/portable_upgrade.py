@@ -30,7 +30,7 @@ def desktop(folder, profile, title=None):
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = 0
-    process = subprocess.Popen([folder / "publishing-workbench.exe"], cwd=profile, env=env, startupinfo=startup)
+    process = subprocess.Popen([folder / ("suseng.exe" if (folder/"suseng.exe").exists() else "publishing-workbench.exe")], cwd=profile, env=env, startupinfo=startup)
     try:
         for _ in range(150):
             assert process.poll() is None
@@ -43,6 +43,13 @@ def desktop(folder, profile, title=None):
             browser = pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
             page = browser.contexts[0].pages[0]
             page.wait_for_load_state("networkidle")
+            if (folder/"suseng.exe").exists():
+                page.wait_for_selector('[data-ready=true]')
+                page.get_by_role("button", name="作品", exact=True).click()
+                page.locator(".entry").first.wait_for()
+                if title:
+                    page.get_by_label("菜单").click()
+                    page.get_by_text("Editor · 高级编辑与导入").click()
             if title:
                 page.get_by_label("文章标题").fill(title)
                 page.get_by_role("button", name="保存本地", exact=True).click()

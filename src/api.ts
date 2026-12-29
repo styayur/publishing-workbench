@@ -7,8 +7,7 @@ export async function api<T>(
   if (!desktop)
     throw {
       code: 'desktop_required',
-      message:
-        '浏览器只提供编辑预览；真实发布与凭据管理请运行 npm run tauri dev',
+      message: '站点出版与凭据管理仅在 Suseng 桌面版可用',
     };
   return invoke<T>(command, args);
 }

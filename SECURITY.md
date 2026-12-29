@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Security fixes target the current `main` branch and the latest stable Publishing Workbench release. v0.2.x is an alpha/preview line, not a stable-support promise.
+Security fixes target the current `main` branch and the latest stable Suseng release. v0.2.x is an alpha/preview line, not a stable-support promise.
 
 ## Report privately
 
 Use GitHub private vulnerability reporting:
 
-https://github.com/styayur/publishing-workbench/security/advisories/new
+https://github.com/styayur/suseng/security/advisories/new
 
 Do not include API tokens, application passwords, CMS content, private repository data, local databases, unpublished drafts, or full machine paths in a public issue.
 

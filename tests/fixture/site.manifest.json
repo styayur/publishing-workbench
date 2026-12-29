@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "styayur-site",
+  "contentRoot": "content",
+  "published": "published",
+  "drafts": "drafts",
+  "private": "private"
+}

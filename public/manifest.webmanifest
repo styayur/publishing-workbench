@@ -1,0 +1,14 @@
+{
+  "id": "./",
+  "name": "Suseng — Editio",
+  "short_name": "Suseng",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#ffffff",
+  "theme_color": "#285fc4",
+  "icons": [
+    { "src": "icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}

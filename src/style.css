@@ -1,10 +1,10 @@
 :root {
   font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  color: #263831;
-  background: #fafbf9;
+  color: #24272e;
+  background: #f5f6f8;
   font-synthesis: none;
   font-size: 14px;
-  --blue: #16634e;
+  --blue: #285fc4;
   --line: #e1e6e1;
 }
 * {
@@ -23,13 +23,13 @@ button {
   cursor: pointer;
   color: inherit;
   background: #fff;
-  border: 1px solid #d5dfda;
+  border: 1px solid #d9dfe9;
   padding: 9px 16px;
   border-radius: 6px;
   font-weight: 600;
 }
 button:hover {
-  background: #eaf2ed;
+  background: #eaf0fb;
 }
 button:disabled {
   opacity: 0.5;
@@ -41,16 +41,16 @@ button.primary {
   border-color: var(--blue);
 }
 :focus-visible {
-  outline: 3px solid #76b8a5;
+  outline: 3px solid #285fc4;
   outline-offset: 2px;
 }
 input,
 select,
 textarea {
   width: 100%;
-  border: 1px solid #d5dfda;
+  border: 1px solid #d9dfe9;
   background: #fff;
-  color: #263831;
+  color: #24272e;
   border-radius: 5px;
   padding: 10px 12px;
 }
@@ -81,7 +81,7 @@ h3 {
   margin: 0 0 8px;
 }
 p {
-  color: #5d706b;
+  color: #565e6b;
   line-height: 1.65;
   margin: 8px 0 16px;
 }
@@ -141,8 +141,8 @@ nav button {
 }
 nav button.active {
   background: #fff;
-  color: #16634e;
-  box-shadow: 0 2px 6px #26383108;
+  color: #285fc4;
+  box-shadow: 0 2px 6px #24272e08;
 }
 .nav-icon {
   display: grid;

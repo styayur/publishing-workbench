@@ -1,0 +1,65 @@
+native2
+Native smoke passed: release startup, real IPC, content persistence, Rust HTML preview, schema config, HEAD connection, REST draft request, create → update mapping, SQLite journal, no credential fields on disk
+Agent desktop diff, approval and CLI execution passed
+Missing engine blocked authorization. Full publication NOT_VERIFIED
+
+author3
+Windows WebView2 ready, elapsed including CDP 4.72
+Windows WebView2 ready, elapsed including CDP 1.34
+Saved revision → restart → built preview → diff → explicit author grant → verified local file
+Revision restore preserved first publication date, original transaction and mapping
+
+upgrade2
+Portable backup, upgrade, immutable proposal, article identity and old-version restore passed
+
+fault
+Windows WebView2 ready, elapsed including CDP 9.48
+Windows WebView2 ready, elapsed including CDP 3.33
+Windows WebView2 ready, elapsed including CDP 1.03
+Windows WebView2 ready, elapsed including CDP 1.05
+Actual old config, successful Git receipt, interrupted job, Unicode, CRLF/LF, concurrent changes, recovery and rollback passed
+Windows WebView2 ready, elapsed including CDP 1.22
+Trusted builder timeout, cleanup and existing-target refusal passed
+
+mcp2
+2025-11-25 14 tools, read, policy, prompt and denials passed
+Sanity scope injection and tool filtering passed against a protocol fixture
+
+fixture
+Two editions, recent by first date, collection, Markdown, RSS, every link, canaries, private and directory refusals, revision and rollback passed
+
+site2
+Discovery and separate desktop draft approval passed
+Link failure, changed inputs and invalid grant rejected
+Rendered review, human grant and receipt passed
+Two revisions, recovery, cleanup and durable proof on one mapping passed
+
+unified3
+test unified_site_checkout ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 21 filtered out; finished in 13.85s
+
+rust3
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.67s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+test unified_site_checkout ... ignored, requires an explicitly supplied real unified-site checkout
+test result: ok. 21 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 7.51s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+architecture2
+PASS: authoritative diagram, 13 source files, 29 local references
+PASS: Mermaid syntax, light/dark SVG XML, deterministic repeat: 06b627068a57de7c8acb0c3e8b4d72fb61b13c99c7b1abb2d185ea7198abeb6a
+
+test
+ Test Files  2 passed (2)
+      Tests  19 passed (19)
+
+audit
+found 0 vulnerabilities
+
+Pre-merge review
+Vitest 20 passed. Production build passed. Clippy --all-targets -D warnings passed.
+Private visibility and boolean flags refused. Repeat divergent import after reload preserved one copy.
+Final synthetic engine revision 4ee6f61c9ef067b69cdbe992fc7ec955f599cf0c

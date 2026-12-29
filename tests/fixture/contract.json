@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "contentRoot": "content",
+  "directories": {
+    "published": "published",
+    "drafts": "drafts",
+    "private": "private"
+  },
+  "extensions": ["md"],
+  "frontMatter": {
+    "required": ["title", "slug", "description", "date", "status", "tags"]
+  },
+  "numberPrefixes": ["T-", "N-"],
+  "languages": ["en", "zh"],
+  "slug": "lower-kebab",
+  "collections": {
+    "沿岸手记": "shore"
+  },
+  "assets": {
+    "directory": "assets",
+    "publicPath": "/garden-assets/"
+  },
+  "builder": {
+    "entry": "scripts/build-static.mjs",
+    "arguments": ["--source", "--output-dir"],
+    "checks": [
+      "Static build:",
+      "Internal link check passed:",
+      "Artifact audit passed:"
+    ]
+  },
+  "routes": {
+    "article": "/writing/{slug}/",
+    "feed": "/rss.xml",
+    "preview": "index.html"
+  }
+}

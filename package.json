@@ -1,11 +1,11 @@
 {
-  "name": "publishing-workbench",
-  "version": "0.4.2",
+  "name": "suseng",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/shell.mjs",
     "tauri": "tauri",
     "lint": "eslint src && prettier --check .",
     "format": "prettier --write .",
@@ -37,7 +37,7 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/styayur/publishing-workbench.git"
+    "url": "https://github.com/styayur/suseng.git"
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {

@@ -1,0 +1,13 @@
+{
+  "month_ms": 63.9,
+  "new_ms": 93.5,
+  "parallel_ms": 24.3,
+  "repeat_divergent_import": true,
+  "browser": "161.0.8219.4",
+  "widths": [320, 360, 390, 768, 1024, 1366, 1920],
+  "zoom_equivalent": [125, 150, 200],
+  "offline": true,
+  "conflict": true,
+  "crash": true,
+  "index_rebuild": true
+}

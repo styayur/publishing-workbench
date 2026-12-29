@@ -6,7 +6,7 @@ OUT=ROOT/'test-results'/os.environ.get('WORKBENCH_LICENSE_DIR','release');OUT.mk
 cargo=json.loads(subprocess.check_output(['cargo','metadata','--locked','--format-version','1','--manifest-path',str(ROOT/'src-tauri/Cargo.toml')],encoding="utf8"))
 entries=[];directories=[]
 for p in cargo['packages']:
- if p['name']=='publishing-workbench':continue
+ if p['name']=='suseng':continue
  entries.append({'ecosystem':'cargo','name':p['name'],'version':p['version'],'license':p['license'],'repository':p['repository']});directories.append(('cargo/'+p['name']+'-'+p['version'],Path(p['manifest_path']).parent))
 for key in json.loads((ROOT/'package-lock.json').read_bytes())['packages']:
  if not key:continue

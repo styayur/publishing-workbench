@@ -70,9 +70,20 @@ pub fn checked_path(root: &Path, relative: &str) -> Result<PathBuf> {
     let mut current = root.to_path_buf();
     for c in path.components() {
         current.push(c);
-        if current.exists() {
+        if current
+            .try_exists()
+            .map_err(|_| Error::new("boundary", "无法验证目标路径"))?
+            || fs::symlink_metadata(&current).is_ok()
+        {
             let meta = fs::symlink_metadata(&current)
                 .map_err(|_| Error::new("git", "无法读取目标路径"))?;
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if meta.file_attributes() & 0x400 != 0 {
+                    return Err(Error::new("boundary", "拒绝重解析点路径"));
+                }
+            }
             if meta.file_type().is_symlink() {
                 return Err(Error::new("boundary", "拒绝符号链接路径"));
             }
@@ -231,6 +242,7 @@ pub fn document(c: &Content, cfg: &Config, status: &str) -> Result<String> {
         if option(cfg, "profile", "Digital Garden Engine") == "Unified Site" {
             for key in [
                 "identifier",
+                "collection",
                 "language",
                 "editorialDate",
                 "editorialOrder",

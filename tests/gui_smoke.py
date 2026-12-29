@@ -16,6 +16,7 @@ const workspace = {content:{article_id:'8c975b14-9875-43c5-8cbb-243d20671b16',fo
 globalThis.testCalls=[];
 globalThis.__TAURI_INTERNALS__ = {invoke:async (cmd,args={})=>{
   globalThis.testCalls.push({cmd,args});
+  if(cmd==='edition')return args.op==='index'?[{legacy:workspace.content}]:[];
   if(cmd==='manifests')return manifests;
   if(cmd==='load_workspace')return structuredClone(workspace);
   if(cmd==='save_content'){workspace.content=args.content;workspace.asset_directory=args.assetDirectory;return;}
@@ -43,6 +44,8 @@ with sync_playwright() as p:
     page.add_init_script(bridge)
     page.goto("http://127.0.0.1:1420")
     page.wait_for_load_state("networkidle")
+    page.get_by_label("菜单").click()
+    page.get_by_text("Editor · 高级编辑与导入").click()
     expect(page.get_by_label("文章标题")).to_have_value("GUI test article")
     page.screenshot(path=str(OUTPUT / "editor.png"), full_page=True)
     page.get_by_label("文章标题").fill("Updated article")

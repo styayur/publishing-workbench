@@ -1,0 +1,9 @@
+{
+  "name": "suseng-synthetic-site",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "marked": "16.4.2",
+    "yaml": "2.9.1"
+  }
+}

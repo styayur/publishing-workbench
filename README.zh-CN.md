@@ -1,39 +1,33 @@
-# Publishing Workbench
+# Suseng
 
-在 Windows 上编辑 Markdown 或 MDX，在本地预览后发布到 CMS 或 Git 仓库。桌面应用用 SQLite 记录任务进度，方便恢复中断的发布。
+面向独立作者的轻量、本地优先出版工作台。安排写作与审校，保留多语言版本，在本地构建独立静态站点。
 
-[下载 Windows x64 v0.4.2](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.2) · [发行记录](https://github.com/styayur/publishing-workbench/releases) · [English](README.md)
+[English](README.md) · [最新正式版](https://github.com/styayur/suseng/releases/latest) · [Editio 说明](docs/release-v0.5.0.md) · [旧版 0.4.2](docs/release-v0.4.2.md)
 
-[![Windows 桌面预览示例文章（v0.2.1）](docs/assets/desktop-preview-v0.2.1.png)](docs/README_SCREENSHOTS.md)
+![日程和中英文版本，Windows 上的 Chromium 运行截图](docs/assets/schedule.png)
 
-## 第一篇草稿
+## 从日程开始
 
-对照 `SHA256SUMS` 核验便携 ZIP，解压后运行 `publishing-workbench.exe`。需要 WebView2，程序未签名，不会自动更新。
-
-1. 在 Editor 编辑，或导入 MD / MDX / JSON。新建文章生成 UUID；修改标题/slug 保留 article_id。导出 JSON 保留 ID。桌面「从本地路径导入」用规范源路径复用 ID；浏览器文件上传的 Markdown 每次视为新文章。重复发布应使用原工作台文章或导出的 JSON。
-2. 在 Extensions 保存配置并测试连接。Git Content 可自动探测附近有 `engine.lock.json` 与内容目录的 Digital Garden 仓库，建议需手动保存；不猜测不存在的路径。
-3. 在 Preview 检查内容；本地图片由 Rust 转成 data URL，不上传。MDX 作为文本保存，预览不执行 JSX。
-4. 在 Publish 选择目标，默认草稿。页面显示 create/update、当前步骤、素材复用/上传和结果。直接 publish/delete 需要在 GUI 确认。
-5. 失败任务在 Publish History 使用 Retry / Resume。任务保留原内容、素材快照和 job_id；调整编辑器不会修改正在恢复的任务。修正密钥后可以重试；其他配置必须保持原值。
-
-Settings 设置相对图片的根目录；未设置时，从路径导入的文章使用源文件目录。正文可保留在 MD/MDX 文件中，不需要把数据库作为唯一内容来源。工作台保存文章快照，导出 JSON 不改源文件。
-
-静态站点请按 [Unified Site](docs/UNIFIED_SITE.md) 或 [Digital Garden](docs/confluence.md) 配置可信构建器。可选的 [Agent 接入](docs/autogenesis.md)需要单独授权。批准草稿后，仍须检查渲染页并授权写入。
+1. 在日历选择日期，新建作品。正文采用 Markdown。查看每个编辑栏的保存提示。在「作品详情」设置编号、语言、合集、摘要、Slug 和计划。计划日期仅影响日历。
+2. 用「＋ 译本」打开并排写作。每个版本独立保存、检索和恢复。用「作品」浏览合集，按 Ctrl+K 搜索正文。
+3. 在菜单导入 Markdown、MDX、旧 JSON 或 Suseng 备份。JSON 保留版本 ID。清除浏览器数据会丢失本地内容，请定期备份。没有云同步。
+4. Windows 版使用匹配的 SHA256SUMS 校验并解压便携包，安装 WebView2 后运行未签名的 suseng.exe。在站点设置中保存 Git Content 配置，使用独立干净的检出目录，关闭自动提交和推送。按 [Unified Site](docs/UNIFIED_SITE.md) 固定可信引擎。
+5. 在「出版审校」核对构建页面、目标与差异，单独确认写入。草稿预览仅供阅读。核对回执和本地文件，手动提交后再处理下一篇。Digital Garden 和 CMS 位于扩展中。[Agent](docs/autogenesis.md) 的草稿审批和出版授权相互独立。
 
 ## 从源码运行
 
-升级前请停止应用和 Agent，将两者与内容工作区一起备份。参见 [v0.4.2 升级指南](docs/release-v0.4.2.md)。Windows 以外的平台仍需单独验证。
+升级前请停止应用和 Agent，将两者与内容工作区一起备份。参见 [升级与回滚指南](docs/release-v0.5.0.md)。Windows 以外的平台仍需单独验证。
 
 需要 Node.js 22+、Rust stable、Git。Windows 需要 Microsoft C++ Build Tools 和 WebView2 Runtime；macOS/Linux 按 [Tauri 官方 prerequisites](https://v2.tauri.app/start/prerequisites/) 安装平台依赖。
 
 ```sh
-git clone https://github.com/styayur/publishing-workbench.git
-cd publishing-workbench
+git clone https://github.com/styayur/suseng.git
+cd suseng
 npm ci
 npm run tauri -- dev
 ```
 
-`npm run dev` 仅提供浏览器编辑/预览演示，实际配置、SQLite 和发布在桌面 Rust 进程中执行。
+运行 npm run build 后将 dist 作为静态站点托管在独立 HTTPS 来源或 localhost。开发服务器不安装离线外壳。凭据、SQLite、Git 和真实出版仅在桌面版可用。
 
 ```sh
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -134,7 +128,7 @@ SQLite 位于系统 app-data `dev.styayur.publishing-workbench/workbench.sqlite3
 
 ## 限制、贡献与后续工作
 
-Windows x64 便携包依赖 WebView2；没有签名、自动升级或任意外部 API 的恰好一次执行保证。已完成及未完成事项见 [发行记录](https://github.com/styayur/publishing-workbench/releases) 和 [可靠性说明](docs/reliability.md)。通过 [Issues](https://github.com/styayur/publishing-workbench/issues) 提交脱敏复现，PR 请运行上述检查并说明未验证的集成；不要提交本地数据库、文章快照或凭据。
+Windows x64 便携包依赖 WebView2；没有签名、自动升级或任意外部 API 的恰好一次执行保证。已完成及未完成事项见 [发行记录](https://github.com/styayur/suseng/releases) 和 [可靠性说明](docs/reliability.md)。通过 [Issues](https://github.com/styayur/suseng/issues) 提交脱敏复现，PR 请运行上述检查并说明未验证的集成；不要提交本地数据库、文章快照或凭据。
 
 ## 许可证
 

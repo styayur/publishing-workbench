@@ -45,14 +45,12 @@ export function Publish({
   }, [content.article_id]);
   useEffect(() => {
     void refresh().catch(onError);
-    const timer = setInterval(() => void refresh().catch(onError), 1200);
-    return () => clearInterval(timer);
   }, [refresh, onError]);
   const mode = (m: Manifest) =>
     modes[m.id] ?? (supports(m, 'createDraft') ? 'createDraft' : 'publish');
   const publicAction = selected.some((id) => {
     const m = manifests.find((m) => m.id === id)!;
-    return ['publish', 'delete'].includes(mode(m));
+    return ['publish', 'delete', 'update'].includes(mode(m));
   });
   async function run() {
     setBusy(true);
@@ -126,13 +124,14 @@ export function Publish({
                   aria-label={`选择 ${m.name}`}
                   disabled={busy}
                   checked={selected.includes(m.id)}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    setConfirmed(false);
                     setSelected(
                       e.target.checked
                         ? [...selected, m.id]
                         : selected.filter((id) => id !== m.id),
-                    )
-                  }
+                    );
+                  }}
                 />
                 <div>
                   <h3>{m.name}</h3>
@@ -157,9 +156,10 @@ export function Publish({
                   aria-label={`${m.name} 操作`}
                   disabled={busy}
                   value={mode(m)}
-                  onChange={(e) =>
-                    setModes({ ...modes, [m.id]: e.target.value as Action })
-                  }
+                  onChange={(e) => {
+                    setConfirmed(false);
+                    setModes({ ...modes, [m.id]: e.target.value as Action });
+                  }}
                 >
                   {actions
                     .filter(
@@ -200,7 +200,7 @@ export function Publish({
             checked={confirmed}
             onChange={(e) => setConfirmed(e.target.checked)}
           />{' '}
-          我已检查预览与目标，确认执行发布 / 删除；Git push
+          我已检查预览与目标，确认执行发布 / 更新 / 删除；Git push
           可能触发仓库现有部署流程。
         </label>
       )}

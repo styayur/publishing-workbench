@@ -1,0 +1,708 @@
+:root {
+  --paper: #fff;
+  --canvas: #f5f6f8;
+  --ink: #24272e;
+  --muted: #626b79;
+  --line: #e1e5eb;
+  --blue: #285fc4;
+  --tint: #eaf0fb;
+  --danger: #aa3628;
+  --on: #fff;
+  font-family:
+    'Segoe UI Variable Text', 'Segoe UI', system-ui, 'Microsoft YaHei',
+    sans-serif;
+  color-scheme: light;
+  background: var(--paper);
+  color: var(--ink);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    color-scheme: dark;
+  }
+}
+:root {
+  --paper: light-dark(#fff, #27282c);
+  --canvas: light-dark(#f5f6f8, #202124);
+  --ink: light-dark(#24272e, #eceef3);
+  --muted: light-dark(#626b79, #bac0cc);
+  --line: light-dark(#e1e5eb, #42454b);
+  --blue: light-dark(#285fc4, #a3c2ff);
+  --tint: light-dark(#eaf0fb, #303e55);
+  --danger: light-dark(#aa3628, #ffb099);
+  --on: light-dark(#fff, #152645);
+}
+.suseng {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  color: var(--ink);
+  background: var(--paper);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.suseng * {
+  min-width: 0;
+}
+.suseng :is(button, input, textarea, select, summary),
+.advanced button {
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.suseng :is(input, textarea, select) {
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--paper);
+  max-width: 100%;
+  cursor: text;
+}
+.suseng select {
+  cursor: pointer;
+}
+.suseng :is(p, small),
+.advanced :is(p, small) {
+  color: var(--muted);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+.suseng small {
+  font-size: 13px;
+}
+.suseng :is(button, summary):hover,
+.advanced button:hover {
+  background: var(--tint);
+}
+.suseng button.primary,
+.advanced button.primary {
+  background: var(--blue);
+  color: var(--on);
+  padding-inline: 18px;
+}
+.suseng button.primary:hover {
+  filter: brightness(0.92);
+}
+.suseng :focus-visible,
+.advanced :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.suseng header,
+.suseng main,
+.suseng footer,
+.suseng nav,
+.suseng details,
+.suseng section {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  width: auto;
+  max-width: none;
+  color: inherit;
+  box-shadow: none;
+  min-height: 0;
+}
+.suseng .mast,
+.suseng .writerBar {
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 64px;
+  border-bottom: 1px solid var(--line);
+  padding: 8px clamp(16px, 3vw, 52px);
+}
+.wordmark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: clamp(180px, 22vw, 300px);
+}
+.wordmark strong {
+  font-size: 19px;
+  letter-spacing: -0.6px;
+  color: var(--ink);
+}
+.mast nav {
+  display: flex;
+  flex-flow: row;
+  gap: 8px;
+}
+.mast nav button {
+  display: block;
+  width: auto;
+  padding-inline: 18px;
+}
+.mast nav [aria-current] {
+  color: var(--blue);
+  background: var(--tint);
+  font-weight: 600;
+}
+.suseng .commands {
+  position: relative;
+  margin-left: auto;
+}
+.commands summary {
+  list-style: none;
+  letter-spacing: 2px;
+}
+.commands summary::-webkit-details-marker {
+  display: none;
+}
+.commands > div {
+  position: absolute;
+  z-index: 4;
+  right: 0;
+  top: 100%;
+  padding: 12px;
+  display: grid;
+  width: min(280px, 92vw);
+  max-height: 80dvh;
+  overflow: auto;
+  background: var(--paper);
+  box-shadow: 0 5px 22px #1018281f;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.commands button {
+  text-align: left;
+}
+.commands label,
+.commands small {
+  padding: 8px 12px;
+  margin: 0;
+}
+.suseng .browse {
+  display: grid;
+  grid-template-columns: clamp(310px, 27vw, 384px) 1fr;
+  flex: 1;
+}
+.suseng .full {
+  display: block;
+  flex: 1;
+}
+.suseng .calendar {
+  font-variant-numeric: tabular-nums;
+  background: var(--canvas);
+  padding: clamp(24px, 4vw, 64px) clamp(14px, 2vw, 32px);
+}
+.month,
+.roster,
+.agendaTitle,
+.paneBar {
+  display: flex;
+  align-items: center;
+}
+.month {
+  margin-bottom: 16px;
+}
+.month h2 {
+  margin: 0 auto 0 0;
+  font-size: 19px;
+  letter-spacing: -0.4px;
+  line-height: 1.3;
+}
+.month button {
+  padding: 0 8px;
+  font-size: 24px;
+  min-width: 34px;
+}
+.month .today {
+  font-size: 13px;
+  color: var(--blue);
+}
+.week,
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+}
+.week {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 34px;
+}
+.days button {
+  padding: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 46px;
+}
+.days span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.days .outside {
+  color: var(--muted);
+  font-weight: 400;
+}
+.days [aria-current] span {
+  outline: 1px solid var(--blue);
+  color: var(--blue);
+}
+.days [aria-pressed='true'] span {
+  color: var(--on);
+  background: var(--blue);
+  font-weight: 600;
+}
+.days small {
+  position: absolute;
+  bottom: -3px;
+  font-size: 10px;
+  line-height: 10px;
+  color: var(--blue);
+  font-weight: 600;
+}
+.suseng .agenda {
+  width: 100%;
+  max-width: 1060px;
+  margin-inline: auto;
+  padding: clamp(30px, 5vw, 84px) clamp(28px, 6vw, 104px);
+}
+.agendaTitle,
+.roster {
+  justify-content: space-between;
+  gap: 12px;
+}
+.agendaTitle {
+  margin-bottom: 32px;
+}
+.agendaTitle h1 {
+  font-size: clamp(28px, 3.3vw, 44px);
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  margin: 4px 0;
+}
+.agendaTitle small {
+  font-size: 15px;
+}
+.agendaTitle button {
+  flex-shrink: 0;
+}
+.roster {
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 0;
+}
+.empty {
+  padding: 48px 0;
+}
+.empty strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+.empty p {
+  line-height: 1.7;
+  margin: 10px 0;
+}
+.empty button {
+  padding-left: 0;
+  color: var(--blue);
+}
+.register {
+  max-height: calc(100dvh - 344px);
+  min-height: 160px;
+  overflow: auto;
+}
+.register .entry {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr) minmax(60px, auto);
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  height: 80px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0 4px;
+  gap: 12px;
+}
+.entry :is(strong, small, .lang) {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.entry strong {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 5px;
+}
+.entry .lang {
+  color: var(--blue);
+  text-transform: uppercase;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.event {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 146px;
+  text-align: right;
+}
+.suseng footer {
+  display: block;
+  padding: 10px 24px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  height: auto;
+  text-align: center;
+}
+.problem {
+  padding: 12px 20px;
+  color: var(--danger);
+  background: var(--canvas);
+}
+.writerBar input {
+  width: 70px;
+}
+.writerBar select {
+  width: auto;
+  max-width: 200px;
+}
+.writerBar button:first-child {
+  margin-right: auto;
+  color: var(--blue);
+}
+.suseng .panes {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr;
+}
+.suseng .paired {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pane {
+  overflow: auto;
+  height: calc(100dvh - 66px);
+  padding: 12px clamp(18px, 3vw, 56px) 40px;
+}
+.pane + .pane {
+  border-left: 1px solid var(--line);
+}
+.paneBar {
+  gap: 4px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  margin: 0 auto;
+  max-width: 760px;
+}
+.paneBar small {
+  margin-right: auto;
+}
+.paneBar > span {
+  color: var(--blue);
+  margin-right: 6px;
+}
+.paneBar button {
+  padding: 8px;
+}
+.paper {
+  max-width: 740px;
+  margin: 24px auto;
+}
+.paper .heading,
+.paper .prose {
+  border: 0;
+  display: block;
+  resize: vertical;
+  padding: 4px 0;
+  width: 100%;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.paper .prose {
+  font-size: 17px;
+  line-height: 1.8;
+  font-weight: 400;
+  letter-spacing: normal;
+  height: clamp(220px, 55dvh, 880px);
+  margin: 10px 0;
+  outline-offset: 6px;
+}
+.paper summary {
+  color: var(--muted);
+  padding-inline: 0;
+  line-height: 1.7;
+  font-size: 13px;
+  white-space: normal;
+}
+.paper fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  padding: 12px 0;
+  gap: 12px;
+  border: 0;
+}
+.paper .wide {
+  grid-column: 1/-1;
+}
+.paper label {
+  font-weight: 500;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.paper pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 340px;
+  overflow: auto;
+  background: var(--canvas);
+  padding: 16px;
+}
+.paper .article-preview {
+  height: 54dvh;
+  border: 0;
+  background: white;
+  min-height: 200px;
+  width: 100%;
+}
+.proof {
+  margin-top: 20px;
+}
+.proof label:has(input[type='checkbox']) {
+  flex-direction: row;
+  align-items: center;
+}
+.advanced :is(aside, footer, .bar) {
+  background: var(--canvas);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.advanced
+  :is(
+    header,
+    .main,
+    main,
+    section,
+    .target,
+    .extension,
+    .paper,
+    input,
+    textarea,
+    select,
+    details,
+    .brand,
+    .notice,
+    .agent-panel
+  ) {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.advanced
+  :is(
+    button.active,
+    .badge,
+    .notice,
+    .result,
+    .publish-summary,
+    .capabilities span
+  ) {
+  background: var(--tint);
+  color: var(--ink);
+}
+.advanced nav button {
+  color: var(--ink);
+}
+.advanced :is(input, textarea, select) {
+  max-width: 100%;
+}
+.advanced button {
+  border: 1px solid var(--line);
+}
+.advanced :is(h1, h2, h3, strong, summary, label) {
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  .suseng .mast,
+  .suseng .writerBar {
+    gap: 4px;
+    min-height: 56px;
+    padding: 6px 10px;
+  }
+  .wordmark {
+    min-width: auto;
+    margin-right: auto;
+  }
+  .wordmark strong {
+    font-size: 16px;
+  }
+  .mast nav {
+    gap: 0;
+  }
+  .mast nav button,
+  .commands summary,
+  .writerBar button {
+    padding-inline: 10px;
+  }
+  .suseng .commands {
+    margin-left: 0;
+  }
+  .suseng .browse {
+    display: block;
+  }
+  .suseng .calendar {
+    padding: 12px max(6px, calc((100vw - 420px) / 2)) 18px;
+  }
+  .month {
+    margin: 0 10px 4px;
+  }
+  .week {
+    line-height: 28px;
+  }
+  .suseng :is(summary, button) {
+    min-height: 44px;
+  }
+  .days button {
+    height: 44px;
+  }
+  .suseng .agenda {
+    padding: 22px 18px;
+  }
+  .agendaTitle {
+    margin-bottom: 8px;
+  }
+  .agendaTitle h1 {
+    font-size: 26px;
+  }
+  .agendaTitle small {
+    font-size: 13px;
+  }
+  .register {
+    max-height: 65dvh;
+  }
+  .register .entry {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .entry strong {
+    font-size: 16px;
+  }
+  .event {
+    max-width: 80px;
+    line-height: 1.4;
+  }
+  .empty {
+    padding: 20px 0;
+  }
+  .suseng .paired {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pane {
+    height: auto;
+    overflow: visible;
+    padding: 8px 18px 20px;
+  }
+  .pane + .pane {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+  .paired .pane {
+    height: clamp(420px, 72dvh, 740px);
+    overflow: auto;
+  }
+  .paneBar {
+    font-size: 13px;
+  }
+  .paneBar button {
+    padding-inline: 6px;
+  }
+  .paper {
+    margin-top: 10px;
+  }
+  .paper .heading {
+    font-size: 24px;
+  }
+  .suseng footer {
+    padding: 8px 16px;
+  }
+  .advanced,
+  .advanced .main,
+  .advanced .shell {
+    width: 100%;
+    margin: 0;
+    min-width: 0;
+    display: block;
+  }
+  .advanced aside {
+    width: 100%;
+    inset: auto;
+    position: static;
+    padding: 10px;
+    display: block;
+  }
+  .advanced nav {
+    display: flex;
+    overflow: auto;
+    flex-wrap: wrap;
+  }
+  .advanced nav button {
+    width: auto;
+    flex-shrink: 0;
+    padding: 6px;
+  }
+  .advanced .brand,
+  .advanced .sidebar-foot {
+    display: none;
+  }
+  .advanced :is(main, header) {
+    padding: 12px;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .advanced :is(.fields, .sheets, .author, .split, .targets, .workspace) {
+    display: block;
+  }
+  .advanced * {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 400px) {
+  .wordmark strong {
+    display: none;
+  }
+  .paneBar button {
+    padding-inline: 4px;
+  }
+  .suseng .writerBar {
+    font-size: 13px;
+  }
+}
+@media (forced-colors: active) {
+  .days [aria-pressed='true'] span,
+  .mast [aria-current],
+  .suseng button.primary {
+    outline: 2px solid Highlight;
+  }
+  .suseng :focus-visible {
+    outline: 3px solid ButtonText;
+  }
+}

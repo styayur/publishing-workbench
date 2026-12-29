@@ -39,6 +39,12 @@ struct Asset {
     version: String,
     kind: String,
     visibility: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    language: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    identifier: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    scheduled_date: String,
     title: String,
     #[serde(default)]
     tags: Vec<String>,
@@ -132,8 +138,29 @@ fn draft(path: &str, body: &str) -> Result<()> {
             obj.keys().any(|k| {
                 !matches!(
                     k.as_str(),
-                    "title" | "date" | "slug" | "status" | "description" | "tags" | "maturity"
+                    "title"
+                        | "date"
+                        | "slug"
+                        | "status"
+                        | "description"
+                        | "tags"
+                        | "maturity"
+                        | "identifier"
+                        | "language"
+                        | "scheduledDate"
                 )
+            })
+        })
+        || ["language", "identifier"].iter().any(|k| {
+            v.get(k).is_some_and(|field| {
+                field.as_str().is_none_or(|s| {
+                    s.trim().is_empty() || s.len() > 80 || s.contains(char::is_control)
+                })
+            })
+        })
+        || v.get("scheduledDate").is_some_and(|d| {
+            d.as_str().is_none_or(|s| {
+                s.len() != 10 || chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_err()
             })
         })
         || file.len() > 90
@@ -274,6 +301,9 @@ fn index(db: &Connection, c: &Config) -> Result<Vec<Asset>> {
                 .into(),
                 path,
                 version,
+                identifier: v["identifier"].as_str().unwrap_or_default().into(),
+                language: v["language"].as_str().unwrap_or_default().into(),
+                scheduled_date: v["scheduledDate"].as_str().unwrap_or_default().into(),
                 visibility: v["status"].as_str().unwrap_or("local").into(),
                 title: v["title"].as_str().unwrap_or("").into(),
                 tags: serde_json::from_value(v["tags"].clone()).unwrap_or_default(),
@@ -689,7 +719,12 @@ fn dispatch(c: &Config, path: &Path, tool: &str, input: Value, operator: bool) -
                         let checkpoints=statement.query_map(params![a.scope,a.source_id,a.path,a.version],|r|
                             Ok(json!({"plan_id":r.get::<_,String>(0)?,"state":r.get::<_,String>(1)?,"revision":r.get::<_,String>(2)?})))
                             .check()?.collect::<rusqlite::Result<Vec<_>>>().check()?;
+                        let same_work=|b:&Asset| !a.identifier.is_empty()&&a.source_id==b.source_id&&a.identifier==b.identifier;
+                        let editions=assets.iter().filter(|b|same_work(b)).map(|b|json!({"asset_id":b.asset_id,"language":b.language})).collect::<Vec<_>>();
+                        let duplicate=ids(&|b|same_work(b)&&!a.language.is_empty()&&b.language.eq_ignore_ascii_case(&a.language));
+                        let unresolved=a.references.iter().filter(|link| !link.contains(':')&&!link.starts_with('#')&&!assets.iter().any(|b|b.source_id==a.source_id&&resolves(&a.path,link,&b.path))).collect::<Vec<_>>();
                         json!({"asset":a,"untrusted_content":body,"checkpoints":checkpoints,
+                            "editions":editions,"duplicate_editions":duplicate,"unresolved_local_links":unresolved,
                             "backlinks":ids(&|b|linked(b,a)), "outgoing":ids(&|b|linked(a,b)),
                             "representations":ids(&|b|a.article_id==b.article_id)})
                     } else if tool == "read_asset" {
