@@ -14,6 +14,7 @@ import {
   create,
   day,
   events,
+  importCopy,
   portable,
   type Edition,
   type Header,
@@ -233,32 +234,22 @@ export default function App() {
   }
   async function ingest(items: Edition[]) {
     let conflicts = 0;
-    for (const item of items) {
+    for (let item of items) {
       if (catalog.rows.has(item.head.id)) {
         const prev = portable(await store.get(item.head.id));
         if (comparable(prev) === comparable(item)) continue;
-        const id = crypto.randomUUID();
-        item.head = {
-          ...item.head,
-          id,
-          workId: id,
-          title: item.head.title + ' · 导入副本',
-          status: 'draft',
-          publishedDate: '',
-          slug: '',
-        };
-        item.content = {
-          ...item.content,
-          article_id: id,
-          title: item.head.title,
-          slug: '',
-        };
+        item = await importCopy(item);
+        if (catalog.rows.has(item.head.id)) {
+          const copy = await store.get(item.head.id);
+          if (comparable(copy) === comparable(item)) continue;
+          throw Error('导入副本已被编辑，未覆盖。请核对并保留原备份。');
+        }
         conflicts++;
       }
       updated(await store.save(item));
     }
     navigate('Works');
-    if (conflicts) setError('同一版本有不同内容，已另存为草稿副本。');
+    if (conflicts) setError('同一版本有不同内容，已另存副本。');
   }
   async function recover(s: (typeof recoveries)[number]) {
     const row = portable(s.row);
@@ -269,7 +260,7 @@ export default function App() {
       workId: id,
       version: 0,
       title: row.head.title + ' · 恢复副本',
-      status: 'draft',
+      status: row.head.status === 'private' ? 'private' : 'draft',
       publishedDate: '',
       slug: '',
     };

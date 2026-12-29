@@ -620,6 +620,15 @@ async fn review_edition(
     if version < 1
         || h["version"] != version
         || h["status"] == "private"
+        || candidate
+            .metadata
+            .get("visibility")
+            .is_some_and(|v| v == "private")
+        || candidate
+            .metadata
+            .get("status")
+            .is_some_and(|v| v == "private")
+        || candidate.metadata.get("private").is_some_and(|v| v == true)
         || h["publishedDate"]
             .as_str()
             .is_some_and(|v| !v.is_empty() && v != date)

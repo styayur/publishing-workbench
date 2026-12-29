@@ -41,10 +41,14 @@ function Pane({
   catalog,
   tools,
   notify,
-}: { row: Edition; notify: (id: string, dirty: boolean) => void } & Pick<
-  Props,
-  'catalog' | 'update' | 'tools'
->) {
+  lock,
+  blocked,
+}: {
+  row: Edition;
+  notify: (id: string, dirty: boolean) => void;
+  lock: (id: string, busy: boolean) => void;
+  blocked: boolean;
+} & Pick<Props, 'catalog' | 'update' | 'tools'>) {
   const [item, set] = useState(row);
   const [saved, setSaved] = useState(row);
   const [state, status] = useState('已保存');
@@ -154,6 +158,7 @@ function Pane({
     change({}, { body });
   }
   async function build(approve: boolean) {
+    lock(id, true);
     setBusy(true);
     fail('');
     result('');
@@ -199,6 +204,7 @@ function Pane({
     } finally {
       confirm(false);
       setBusy(false);
+      lock(id, false);
     }
   }
   return (
@@ -294,9 +300,18 @@ function Pane({
                 <select
                   disabled={h.status === 'published'}
                   value={h.status}
-                  onChange={(e) =>
-                    change({ status: e.target.value as Header['status'] })
-                  }
+                  onChange={(e) => {
+                    const status = e.target.value as Header['status'];
+                    const metadata: Record<string, unknown> = {
+                      ...c.metadata,
+                      status,
+                    };
+                    if (status === 'draft') {
+                      delete metadata.visibility;
+                      delete metadata.private;
+                    }
+                    change({ status }, { metadata });
+                  }}
                 >
                   <option value="draft">草稿</option>
                   <option value="private">私有</option>
@@ -442,13 +457,13 @@ function Pane({
           <>
             <div className="paneBar">
               <button
-                disabled={busy || dirty}
+                disabled={blocked || busy || dirty}
                 onClick={() => tools(item, 'Extensions')}
               >
                 站点设置
               </button>
               <button
-                disabled={busy || dirty}
+                disabled={blocked || busy || dirty}
                 onClick={() => tools(item, 'Publish')}
               >
                 出版历史与扩展
@@ -527,19 +542,29 @@ export default function Writer({
   choose,
   tools,
 }: Props) {
-  const h = rows[0].head;
+  const h = catalog.rows.get(rows[0].head.id) ?? rows[0].head;
   const [dirty, track] = useState(new Set<string>());
+  const [active, mark] = useState(new Set<string>());
+  const blocked = dirty.size > 0 || active.size > 0;
+  function lock(id: string, busy: boolean) {
+    mark((prev) => {
+      const next = new Set(prev);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
   const [other, setOther] = useState('');
   const [single, collapse] = useState(false);
   const [lang, language] = useState(catalog.missing(h, langs)[0] ?? '');
   const editions = catalog.editions(h.workId);
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {
-      if (dirty.size) e.preventDefault();
+      if (blocked) e.preventDefault();
     };
     window.addEventListener('beforeunload', before);
     return () => window.removeEventListener('beforeunload', before);
-  }, [dirty]);
+  }, [blocked]);
   function notify(id: string, flag: boolean) {
     track((prev) => {
       const s = new Set(prev);
@@ -553,6 +578,7 @@ export default function Writer({
     <div className="suseng writing">
       <header className="writerBar">
         <button
+          disabled={active.size > 0}
           onClick={() => {
             if (
               !dirty.size ||
@@ -566,7 +592,7 @@ export default function Writer({
           ‹ 返回日程
         </button>
         {paired ? (
-          <button disabled={!!dirty.size} onClick={() => collapse(true)}>
+          <button disabled={blocked} onClick={() => collapse(true)}>
             单栏
           </button>
         ) : (
@@ -574,7 +600,7 @@ export default function Writer({
             {editions.length > 1 && (
               <select
                 aria-label="并排译本"
-                disabled={!!dirty.size}
+                disabled={blocked}
                 value={other}
                 onChange={(e) => {
                   setOther('');
@@ -602,7 +628,7 @@ export default function Writer({
             />
             <button
               disabled={
-                !!dirty.size ||
+                blocked ||
                 !lang.trim() ||
                 editions.some(
                   (x) => x.language.toLowerCase() === lang.trim().toLowerCase(),
@@ -623,7 +649,7 @@ export default function Writer({
         {rows.slice(0, paired ? 2 : 1).map((row) => (
           <Pane
             key={row.head.id}
-            {...{ row, update, catalog, tools, notify }}
+            {...{ row, update, catalog, tools, notify, lock, blocked }}
           />
         ))}
       </main>

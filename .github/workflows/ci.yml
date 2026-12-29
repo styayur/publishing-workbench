@@ -47,6 +47,8 @@ jobs:
       - run: npm test
       - run: npm run lint
       - run: npm run build
+      - name: Check the recorded browser samples and measure this build's offline shell
+        run: python scripts/check_editio.py dist
       - run: npm run tauri -- build
       - name: Inventory the dependencies installed by this build
         run: python scripts/license_inventory.py

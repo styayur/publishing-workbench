@@ -7,6 +7,7 @@ import {
   create,
   day,
   events,
+  importCopy,
   legacy,
   portable,
   project,
@@ -73,5 +74,18 @@ describe('civil time and editions', () => {
       comparable({ ...a, head: { ...a.head, version: 2 } }),
     );
     expect(() => check({ ...a, head: { ...a.head, id: 'bad' } })).toThrow();
+  });
+  it('honours private metadata and keeps repeated conflicting transfers idempotent', async () => {
+    const row = legacy({
+      ...sample,
+      metadata: { visibility: 'private', status: 'published' },
+    });
+    expect(row.head.status).toBe('private');
+    const copy = await importCopy(row);
+    expect(copy.head.status).toBe('private');
+    expect(check(copy).head.id).not.toBe(row.head.id);
+    expect(await importCopy(row)).toEqual(copy);
+    row.content.body += 'changed';
+    expect((await importCopy(row)).head.id).not.toBe(copy.head.id);
   });
 });

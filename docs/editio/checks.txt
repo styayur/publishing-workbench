@@ -58,3 +58,8 @@ test
 
 audit
 found 0 vulnerabilities
+
+Pre-merge review
+Vitest 20 passed. Production build passed. Clippy --all-targets -D warnings passed.
+Private visibility and boolean flags refused. Repeat divergent import after reload preserved one copy.
+Final synthetic engine revision 4ee6f61c9ef067b69cdbe992fc7ec955f599cf0c

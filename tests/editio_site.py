@@ -47,6 +47,9 @@ def prepare():
     build('link-error',False)
     pos.write_bytes(orig.replace(b'status: published',b'status: private'))
     build('private',False)
+    for key,flag in [('visibility','visibility: private'),('boolean','private: true'),('draft','draft: true')]:
+        pos.write_bytes(orig.replace(b'status: published',b'status: published\n'+flag.encode()))
+        build(key,False)
     pos.write_bytes(orig)
     contract=root/'contract.json'
     initial=contract.read_bytes()

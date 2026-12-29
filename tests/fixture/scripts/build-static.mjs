@@ -65,6 +65,9 @@ for (const entry of readdirSync(root)) {
   const h = parse(match[1]);
   for (const key of c.frontMatter.required) assert(Object.hasOwn(h, key));
   assert(h.status === 'published' && safe(h.slug) && entry === h.slug + '.md');
+  assert(h.visibility === undefined || h.visibility === 'public');
+  assert(h.private === undefined || h.private === false);
+  assert(h.draft === undefined || h.draft === false);
   assert(
     typeof h.title === 'string' &&
       h.title.trim() &&

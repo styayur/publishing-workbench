@@ -1,6 +1,13 @@
 import { api, desktop } from '../api';
 import type { Content } from '../models';
-import { check, legacy, portable, type Edition, type Header } from './model';
+import {
+  check,
+  legacy,
+  portable,
+  restricted,
+  type Edition,
+  type Header,
+} from './model';
 
 type Saved = Edition | { legacy: Content };
 type Rescue = { session: string; row: Edition };
@@ -82,7 +89,10 @@ export async function index(): Promise<Header[]> {
         typeof h.title === 'string' &&
         h.version > 0 &&
         typeof h.workId === 'string' &&
-        typeof h.language === 'string',
+        typeof h.language === 'string' &&
+        typeof h.collection === 'string' &&
+        typeof h.slug === 'string' &&
+        Number.isSafeInteger(h.order),
     )
   )
     return list;
@@ -225,7 +235,9 @@ export async function decodeFile(file: File): Promise<Edition[]> {
       throw Error('备份为空');
     return source.editions.map((item: Edition) => {
       const content = importContent(JSON.stringify(item.content), true);
-      return portable(check({ head: { ...item.head, version: 0 }, content }));
+      const head = { ...item.head, version: 0 };
+      if (restricted(content.metadata)) head.status = 'private';
+      return portable(check({ head, content }));
     });
   }
   const c = importContent(raw, json);

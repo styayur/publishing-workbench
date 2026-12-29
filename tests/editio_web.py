@@ -120,6 +120,15 @@ def run(dist, out):
         p.reload()
         p.get_by_role('button',name='作品',exact=True).click()
         expect(p.locator(".entry")).to_have_count(4)
+        for _ in range(2):
+            p.get_by_role('button',name='日程',exact=True).click()
+            p.locator('input[type=file]').set_input_files(dict(name='edition.json',mimeType='application/json',buffer=backup.read_bytes()))
+            expect(p.get_by_text('全部作品',exact=True)).to_be_visible()
+            expect(p.locator('.entry')).to_have_count(5)
+            expect(p.get_by_text('Between Tides · 导入副本',exact=True)).to_have_count(1)
+            p.reload()
+            p.wait_for_selector('[data-ready=true]')
+        metrics['repeat_divergent_import']=True
         assert not errors, errors
         metrics.update(browser=b.version,widths=[320,360,390,768,1024,1366,1920],zoom_equivalent=[125,150,200],offline=True,conflict=True,crash=True,index_rebuild=True)
         (out/'web.json').write_text(json.dumps(metrics,indent=2))

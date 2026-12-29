@@ -85,6 +85,7 @@ export class Catalog {
     const prev = this.rows.get(h.id);
     if (prev) {
       this.works.get(prev.workId)?.delete(h.id);
+      if (!this.works.get(prev.workId)?.size) this.works.delete(prev.workId);
       for (const d of events(prev).keys()) {
         const ids = this.dates.get(d);
         ids?.delete(h.id);
@@ -109,14 +110,22 @@ export class Catalog {
     return langs.filter((l) => !present.includes(l.toLowerCase()));
   }
 }
+export function restricted(m: Content['metadata']) {
+  return (
+    m.status === 'private' || m.visibility === 'private' || m.private === true
+  );
+}
 export function legacy(content: Content): Edition {
   const m = content.metadata;
   const text = (key: string) =>
     typeof m[key] === 'string' ? String(m[key]) : '';
   const date = (key: string) => (valid(text(key)) ? text(key) : '');
   const id = content.article_id;
-  const status =
-    m.status === 'published' || m.status === 'private' ? m.status : 'draft';
+  const status = restricted(m)
+    ? 'private'
+    : m.status === 'published'
+      ? 'published'
+      : 'draft';
   return {
     content,
     head: {
@@ -270,4 +279,36 @@ export function comparable(row: Edition) {
           )
         : v,
   );
+}
+// A repeated transfer of a divergent snapshot refers to the same copy, even
+// after an application restart. Never use this ID to replace an existing row.
+export async function importCopy(row: Edition): Promise<Edition> {
+  const bytes = new TextEncoder().encode('suseng/1/import/' + comparable(row));
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  hash[6] = (hash[6] & 15) | 128;
+  hash[8] = (hash[8] & 63) | 128;
+  const hex = Array.from(hash.slice(0, 16), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+  const id = [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20),
+  ].join('-');
+  const title = row.head.title + ' · 导入副本';
+  return {
+    head: {
+      ...row.head,
+      version: 0,
+      id,
+      workId: id,
+      title,
+      status: row.head.status === 'private' ? 'private' : 'draft',
+      publishedDate: '',
+      slug: '',
+    },
+    content: { ...row.content, article_id: id, title, slug: '' },
+  };
 }

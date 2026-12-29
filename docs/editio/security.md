@@ -23,3 +23,9 @@
 - `python tests/mcp_smoke.py WINDOWS_BIN/workbench-agent.exe`
 
 桌面稿件、日志、IndexedDB 和备份没有额外加密。Windows 本地 GNU 构建需要匹配的 WebView2Loader.dll，发行包必须复验标签 CI 的 MSVC 产物。移动截图来自浏览器标准视口。
+
+## 合并前复核
+
+并排编辑时，未落盘的修改会阻止切换到扩展。构建审校进行中也会阻止切换工作区。旧稿导入时私有标记优先。构建夹具拒绝与 published 冲突的 visibility、private 和 draft。重复导入同一个冲突快照时使用稳定副本 ID，副本有新编辑时停止覆盖。Playwright 在两次导入之间重载并检查结果。
+
+Windows CI 在独立构建后运行 python scripts/check_editio.py dist。脚本分别核对原始浏览器样本、分块和实际离线资源。与旧标签复测相比，本地全部资源 gzip 从 140134 增至 166534 字节，增加 26400 字节。首页 JS 压缩后约 78.6 kB。新增图标、离线外壳、日程、版本保存和审校增加总量，编辑、阅读和高级界面按需加载。十万字输入中位数从 50.05 增至 66.65 毫秒，包含工作副本暂存和两帧绘制。保留早期打开超时样本和优化前后的全部分组。独立机器执行的 CI 检查不会替代浏览器实测或人工批准。
