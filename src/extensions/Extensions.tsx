@@ -37,13 +37,16 @@ export function Extensions({
         </div>
       </div>
       {manifests.map((m) => {
-        const cfg = {
+        const cfg: Record<string, string> = {
           ...Object.fromEntries(
             Object.entries(m.schema.properties).map(([k, v]) => [
               k,
               v.secret ? '' : (v.default ?? ''),
             ]),
           ),
+          ...(m.id === 'git-content' && !configs[m.id]
+            ? { profile: 'Unified Site' }
+            : {}),
           ...configs[m.id],
           ...drafts[m.id],
         };

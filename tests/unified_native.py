@@ -74,9 +74,11 @@ ATELIER_PROOF_ONE
     url = f"http://127.0.0.1:{port}"
     env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (
         f"--remote-debugging-port={port} --remote-debugging-address=127.0.0.1")
-    binary = work/"app/bin/windows/release/publishing-workbench.exe"
+    binary = work/"app/bin/windows/release/suseng.exe"
     binary.parent.mkdir(parents=True)
     shutil.copy2(binaries/binary.name, binary)
+    if (binaries/'WebView2Loader.dll').exists():
+        shutil.copy2(binaries/'WebView2Loader.dll',binary.parent)
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     startup.wShowWindow = 0
@@ -108,7 +110,8 @@ ATELIER_PROOF_ONE
             assert cfg["profile"] == "Unified Site"
             assert cfg["auto_push"] == cfg["auto_commit"] == "false"
             invoke("save_config", id="git-content", config=cfg, clearSecrets=[])
-            page.get_by_role("button", name="Agent", exact=True).click()
+            page.get_by_label("菜单").click()
+            page.get_by_text("Agent · 提案审校").click()
 
             def approve(proposal):
                 page.get_by_text("刷新任务与资产").click()

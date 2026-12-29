@@ -1,10 +1,10 @@
 [package]
 rust-version = "1.92"
-default-run = "publishing-workbench"
-name = "publishing-workbench"
-version = "0.4.2"
+default-run = "suseng"
+name = "suseng"
+version = "0.5.0"
 edition = "2021"
-description = "Local CMS-agnostic publishing workbench"
+description = "A lightweight, local-first editorial workspace for independent publishing"
 license = "AGPL-3.0-only"
 
 [lib]
@@ -12,7 +12,7 @@ name = "publishing_workbench"
 path = "lib.rs"
 
 [[bin]]
-name = "publishing-workbench"
+name = "suseng"
 path = "main.rs"
 required-features = ["desktop"]
 

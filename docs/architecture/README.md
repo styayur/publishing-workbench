@@ -1,12 +1,18 @@
 # Architecture evidence
 
-Source review: `2dfc1b516e1b0a544b067c70f87542a080ada7ab` (2026-10-09).
+Historical source review: `2dfc1b516e1b0a544b067c70f87542a080ada7ab` (2026-10-09).
 
 The marked Mermaid block in [README](../../README.md) is the only maintained diagram source. GitHub renders it natively in the reader's theme. No duplicate SVG or independent `.mmd` is committed; extracted Mermaid and SVG files are disposable verification artifacts.
 
 桌面 `dispatch` 先进入 `ReliablePublishing::start`，后者选择 Publisher 并调用 transform；不是前端先完成平台转换。内置 Registry 是 Rust trait 分派，不是独立插件进程。SQLite 保存任务、步骤、映射和素材，凭据由桌面端从 OS keyring 读取。
 
 失败后 Retry 使用原任务快照。未知远端结果进入 `needs_reconciliation`，不能保证任意外部 API 恰好执行一次；Git Content 使用文件事务核对恢复。启动把遗留 running 任务标为 interrupted。工作台不执行网站生产部署；可选 Git push 后的 CI 属于目标仓库。现有截图仅证明 v0.2.1 原生预览，后续 CMS 代码不因此被宣称已发布。
+
+## Editio
+
+Schedule uses a header index maintained on each save. SQLite holds edition snapshots, rescue rows and append-only revisions alongside the original journal. Browser storage uses independent IndexedDB transactions. Browser transfers remove source paths and internal binding metadata. The service worker precaches only static distribution files. The desktop reviews a pinned projection before explicit authorization. Shared controls use the same portable UUID on both platforms.
+
+日程按日索引版本摘要，正文在打开或检索时读取。SQLite 新表与旧日志并存。浏览器离线外壳仅缓存发行文件，草稿由 IndexedDB 事务保存。桌面版核对固定版本引擎的构建结果和差异后，独立授权本地写入。
 
 ## Source map
 

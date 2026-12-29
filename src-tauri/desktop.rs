@@ -489,7 +489,9 @@ pub fn run() {
             };
             std::fs::create_dir_all(&directory)?;
             let store = Arc::new(Store::open(directory.join("workbench.sqlite3"))?);
-            let raw = match store.setting("workspace")? {
+            let existing = store.setting("workspace")?;
+            let initialize = existing.is_none();
+            let raw = match existing {
                 Some(raw) => Some(raw),
                 None => {
                     let legacy = directory.join("workspace.json");
@@ -511,13 +513,16 @@ pub fn run() {
                 preview_key: uuid::Uuid::new_v4().to_string(),
                 workspace: Mutex::new(workspace.clone()),
             };
-            state.persist(&workspace)?;
+            if initialize {
+                state.persist(&workspace)?;
+            }
             app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             manifests,
             load_workspace,
+            edition,
             save_content,
             save_config,
             import_file,
@@ -533,11 +538,12 @@ pub fn run() {
             agent_review,
             editorial,
             garden_publication,
+            review_edition,
             link_article,
             detect_gardens
         ])
         .run(tauri::generate_context!())
-        .expect("启动 Publishing Workbench 失败");
+        .expect("启动 Suseng 失败");
 }
 
 #[tauri::command]
@@ -577,7 +583,6 @@ async fn garden_publication(
     issued: Option<i64>,
     state: tauri::State<'_, State>,
 ) -> Result<Value> {
-    use crate::storage::{hash, now};
     use serde_json::json;
     let invalid = || Error::new("conflict", "草稿或目标已变化，请重新核对");
     let args = json!({"plan_id":plan_id});
@@ -589,6 +594,95 @@ async fn garden_publication(
         );
     }
     let source = crate::agent::run("publication_source", args, true).map_err(|_| invalid())?;
+    review_document(plan_id, source, confirmation, issued, state).await
+}
+
+#[tauri::command]
+async fn review_edition(
+    content: Content,
+    version: i64,
+    confirmation: Option<String>,
+    issued: Option<i64>,
+    state: tauri::State<'_, State>,
+) -> Result<Value> {
+    use serde_json::json;
+    let invalid = || Error::new("conflict", "版本不匹配、私有内容或日期无效，请重新审校");
+    let id = &content.article_id;
+    let row = state.store.edition_query("get", id, "", Value::Null)?;
+    let mut candidate: Content =
+        serde_json::from_value(row["content"].clone()).map_err(|_| invalid())?;
+    let h = &row["head"];
+    let date = content
+        .metadata
+        .get("date")
+        .and_then(Value::as_str)
+        .ok_or_else(invalid)?;
+    if version < 1
+        || h["version"] != version
+        || h["status"] == "private"
+        || h["publishedDate"]
+            .as_str()
+            .is_some_and(|v| !v.is_empty() && v != date)
+        || chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| invalid())?
+            > chrono::Local::now().date_naive()
+        || candidate.format != "markdown"
+        || candidate.cover.is_some()
+        || candidate
+            .metadata
+            .get("content_kind")
+            .is_some_and(|v| v != "Writing")
+    {
+        return Err(invalid());
+    }
+    candidate.validate()?;
+    candidate.metadata.retain(|k, _| !k.starts_with('_'));
+    for (from, to) in [
+        ("number", "identifier"),
+        ("language", "language"),
+        ("collection", "collection"),
+        ("order", "editorialOrder"),
+        ("editorialDate", "editorialDate"),
+    ] {
+        if h[from] != "" && h[from] != 0 && !h[from].is_null() {
+            candidate.metadata.insert(to.into(), h[from].clone());
+        } else {
+            candidate.metadata.remove(to);
+        }
+    }
+    candidate.metadata.insert("date".into(), json!(date));
+    candidate
+        .metadata
+        .insert("status".into(), json!("published"));
+    candidate.metadata.remove("visibility");
+    if candidate.body != content.body
+        || candidate.title != content.title
+        || candidate.slug != content.slug
+        || candidate.summary != content.summary
+    {
+        return Err(invalid());
+    }
+    // A stable UUID binds retries to this exact saved edition revision.
+    let key = crate::storage::hash(format!("suseng/1/{id}/{version}").as_bytes());
+    let plan_id = uuid::Uuid::parse_str(&key[..32])
+        .map_err(|_| invalid())?
+        .to_string();
+    if state.store.has_job(&plan_id)? {
+        return Err(Error::new("replay", "该修订已有出版任务，请核对出版历史"));
+    }
+    let source = json!({"content":candidate,"revision":crate::storage::hash(row.to_string().as_bytes()),"edition":true});
+    review_document(plan_id, source, confirmation, issued, state).await
+}
+
+async fn review_document(
+    plan_id: String,
+    source: Value,
+    confirmation: Option<String>,
+    issued: Option<i64>,
+    state: tauri::State<'_, State>,
+) -> Result<Value> {
+    use crate::storage::{hash, now};
+    use serde_json::json;
+    let invalid = || Error::new("conflict", "草稿或目标已变化，请重新核对");
     let mut content: Content =
         serde_json::from_value(source["content"].clone()).map_err(|_| invalid())?;
     let cfg = state.config("git-content")?;
@@ -646,6 +740,46 @@ async fn garden_publication(
     let previous = old.as_ref().map(|m| m.remote_id.clone());
     let root = std::path::PathBuf::from(target["repository_path"].as_str().ok_or_else(invalid)?);
     let slug = content.slug.clone();
+    let path = format!("content/published/posts/{slug}.md");
+    let diff = if source["edition"] == true {
+        if !unified {
+            return Err(Error::new("configuration", "请选择 Unified Site 站点"));
+        }
+        let existing = crate::extensions::git_content::checked_path(&root, &path)?;
+        if existing.exists() && previous.as_deref() != Some(path.as_str()) {
+            return Err(invalid());
+        }
+        let original = if let Some(rel) = &previous {
+            let old_path = crate::extensions::git_content::checked_path(&root, rel)?;
+            if std::fs::metadata(&old_path).map_err(|_| invalid())?.len() > 2_100_000 {
+                return Err(invalid());
+            }
+            let raw = std::fs::read_to_string(old_path).map_err(|_| invalid())?;
+            if let Some(fm) = raw
+                .replace("\r\n", "\n")
+                .strip_prefix("---\n")
+                .and_then(|t| t.split_once("\n---"))
+            {
+                let meta: Value = serde_yaml_ng::from_str(fm.0).map_err(|_| invalid())?;
+                if meta["status"] == "published"
+                    && content.metadata.get("date") != Some(&meta["date"])
+                {
+                    return Err(invalid());
+                }
+            }
+            raw
+        } else {
+            String::new()
+        };
+        similar::TextDiff::configure()
+            .timeout(std::time::Duration::from_millis(300))
+            .diff_lines(&original, &document)
+            .unified_diff()
+            .context_radius(4)
+            .to_string()
+    } else {
+        String::new()
+    };
     let candidate = document.clone();
     let build = confirmation.is_none();
     if !build && issued.is_none_or(|t| !(0..300).contains(&now().saturating_sub(t))) {
@@ -692,7 +826,7 @@ async fn garden_publication(
     let confirmation_key = format!("{artifact}.{digest}");
     let Some(token) = confirmation else {
         return Ok(
-            json!({"target":target["repository_path"],"document":document,"rendered":rendered,"confirmation":confirmation_key,"issued":at,"artifact":artifact}),
+            json!({"target":if source["edition"]==true {json!(format!("{}/{}",target["repository_path"].as_str().unwrap_or_default(),path))}else{target["repository_path"].clone()},"diff":diff,"document":document,"rendered":rendered,"confirmation":confirmation_key,"issued":at,"artifact":artifact}),
         );
     };
     if token != confirmation_key || !(0..300).contains(&now().saturating_sub(at)) {
@@ -705,6 +839,14 @@ async fn garden_publication(
         "_garden_gate".into(),
         json!({"plan":plan_id,"input":input,"artifact":artifact,"issued":at,"engine":engine}),
     );
+    if source["edition"] == true {
+        let row = state
+            .store
+            .edition_query("get", &content.article_id, "", "".into())?;
+        if source["revision"] != hash(row.to_string().as_bytes()) {
+            return Err(invalid());
+        }
+    }
     let job = state.reliable.publish_plan(&plan_id, content, &cfg).await?;
     Ok(json!({"status":job.status,"error":job.error,"receipt":job.receipt,"target":job.target_id}))
 }
@@ -732,4 +874,29 @@ mod import_tests {
         std::fs::write(&path, [0xff]).unwrap();
         assert!(read_import_source(&path).is_err());
     }
+}
+
+#[tauri::command]
+fn edition(
+    op: String,
+    id: String,
+    session: String,
+    row: Value,
+    state: tauri::State<'_, State>,
+) -> Result<Value> {
+    if op == "save" {
+        if let (Some(path), Some(expected)) = (
+            row["content"]["source_path"].as_str(),
+            row["content"]["metadata"]["_workbench_import_hash"].as_str(),
+        ) {
+            let source = read_import_source(std::path::Path::new(path))?;
+            if crate::storage::hash(source.as_bytes()) != expected {
+                return Err(Error::new(
+                    "conflict",
+                    "外部文件已修改，已中止保存。请另存副本，原文件保留。",
+                ));
+            }
+        }
+    }
+    state.store.edition_query(&op, &id, &session, row)
 }

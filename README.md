@@ -1,24 +1,18 @@
-# Publishing Workbench
+# Suseng
 
-Edit Markdown or MDX on Windows, preview it locally and publish to a CMS or Git repository. The desktop app keeps a SQLite journal so you can resume interrupted jobs.
+A lightweight, local-first editorial workspace for independent publishing. Schedule writing and review, keep translations together and build an independent static site from Markdown.
 
-[Download v0.4.2 for Windows x64](https://github.com/styayur/publishing-workbench/releases/tag/v0.4.2) · [Release history](https://github.com/styayur/publishing-workbench/releases) · [简体中文](README.zh-CN.md)
+[简体中文](README.zh-CN.md) · [Latest stable release](https://github.com/styayur/suseng/releases/latest) · [Editio guide](docs/release-v0.5.0.md) · [Legacy 0.4.2](docs/release-v0.4.2.md)
 
-[![Desktop preview of a sample article on Windows (v0.2.1)](docs/assets/desktop-preview-v0.2.1.png)](docs/README_SCREENSHOTS.md)
+![Schedule and two language editions in Chromium on Windows](docs/assets/schedule.png)
 
-## First draft
+## Start with a date
 
-Check the portable ZIP against `SHA256SUMS`, extract it and run `publishing-workbench.exe` with WebView2 installed. The package is unsigned and has no automatic updater.
-
-1. Edit or import MD, MDX or canonical JSON. Keep the original workbench article or exported JSON for repeat publishing: IDs survive title/slug changes; a browser Markdown upload creates a new article each time.
-2. Save an extension configuration and test its connection. Git content discovery suggests nearby compatible repositories but requires explicit saving.
-3. Preview content. Local images become data URLs without uploading; MDX is stored as text and JSX is not executed in the preview.
-4. Select a target in Publish. Draft is the default; direct publish/delete require GUI confirmation.
-5. Use Retry / Resume in Publish History after checking the cause. Recovery uses the original content, asset snapshot and job ID; editing the current article does not alter the recovering job. Correcting credentials is allowed, but keep all other configuration unchanged when recovering that job.
-
-Settings can specify the base directory for relative images; path imports otherwise use the source file's directory. Exporting JSON preserves article identity without rewriting the source file.
-
-For a static site, configure a trusted builder for [Unified Site](docs/UNIFIED_SITE.md) or [Digital Garden](docs/confluence.md). Review the rendered article before granting a write. [Agent access](docs/autogenesis.md) is optional. Approving a draft alone cannot publish it.
+1. Choose a day in 日程 and create a work. Write Markdown and check each pane’s save status. Open 作品详情 for the work number, language, collection, summary, slug and dates. Planning never dispatches a job.
+2. Add a translation with ＋ 译本. Each edition has its own revisions and stable article ID. Browse collections under 作品 or use Ctrl+K for full text search.
+3. Import Markdown, MDX, legacy JSON or a Suseng backup from the menu. JSON preserves IDs. Back up frequently. Clearing browser site data removes local drafts. There is no cloud sync.
+4. On Windows compare the ZIP against SHA256SUMS, extract it and run the unsigned suseng.exe with WebView2 installed. Save Git Content with a separate clean checkout and automatic commit and push off. Pin a trusted [Unified Site](docs/UNIFIED_SITE.md) engine.
+5. Under 出版审校 inspect the built page, destination and diff before granting a local write. The reading preview only renders a draft. Check the receipt and local file, then commit manually before the next article. [Digital Garden](docs/confluence.md) and CMS targets remain under extensions. [Agent](docs/autogenesis.md) draft approval and publication are separate decisions.
 
 ## Adapters and recovery
 
@@ -40,7 +34,10 @@ Jobs record transform, asset/cover upload, remote create/update, mapping and com
 ```mermaid
 flowchart TB
   subgraph webview[React / TypeScript WebView]
-    Editor[Editor and Canonical Content]
+    Schedule[Schedule / Works / Search] --> Editor[Edition and Canonical Content]
+    Schedule -->|browser only| Local[(IndexedDB)]
+    Editor -->|browser only| Local
+    Shell[Service worker] -->|allowlisted application files| Cache[(Cache Storage)]
   end
   subgraph rust[Rust desktop process]
     IPC[Tauri commands]
@@ -50,6 +47,8 @@ flowchart TB
     DB[(SQLite journal / mappings / assets)]
     Keys[(OS keyring)]
     IPC --> Core
+    IPC -->|edition revisions / recovery| DB
+    IPC -->|review| Build[Isolated pinned site builder]
     Core --> Transform --> Ext
     Core <-->|checkpoints and resume| DB
     Keys --> IPC
@@ -68,18 +67,18 @@ Git Content writes through a guarded local transaction and can optionally commit
 
 ## Build from source
 
-Before upgrading, stop the app and Agent and back up both together with your content checkouts. See the [v0.4.2 upgrade guide](docs/release-v0.4.2.md).
+Before upgrading, stop the app and Agent and back up both together with your content checkouts. See the [upgrade and rollback guide](docs/release-v0.5.0.md).
 
 To develop from source, install Node.js 22+, stable Rust and Git. Windows also needs Microsoft C++ Build Tools and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for platform dependencies; only Windows native execution has been verified for this preview.
 
 ```sh
-git clone https://github.com/styayur/publishing-workbench.git
-cd publishing-workbench
+git clone https://github.com/styayur/suseng.git
+cd suseng
 npm ci
 npm run tauri -- dev
 ```
 
-`npm run dev` serves the browser editor/preview demonstration. Configuration, SQLite and actual publishing run in the desktop Rust process.
+Host the built dist directory on a dedicated HTTPS origin or localhost. The development server does not install the offline shell. Credentials, SQLite, Git and publishing require the desktop Rust process.
 
 ## Testing and platform support
 
@@ -95,7 +94,7 @@ npm run build
 npm run tauri -- build
 ```
 
-[Workbench checks](https://github.com/styayur/publishing-workbench/actions/workflows/ci.yml) runs these on Windows. The portable binary is emitted under `src-tauri/target/release/`; bundling is disabled. macOS/Linux source builds require their own platform validation. The separate architecture workflow checks source evidence and diagram rendering.
+[Workbench checks](https://github.com/styayur/suseng/actions/workflows/ci.yml) runs these on Windows. The portable binary is emitted under `src-tauri/target/release/`; bundling is disabled. macOS/Linux source builds require their own platform validation. The separate architecture workflow checks source evidence and diagram rendering.
 
 ## Local data and limitations
 
@@ -107,7 +106,7 @@ Current limits include unsigned Windows binaries, no auto-update, process/platfo
 
 ## Contributing and next work
 
-Use [Issues](https://github.com/styayur/publishing-workbench/issues) for redacted reproductions, including version, adapter and failed step. Run applicable checks for a PR and identify untested integrations. Keep databases, article snapshots and credentials out of commits. [Releases](https://github.com/styayur/publishing-workbench/releases) and the reliability guide distinguish implemented behavior from remaining work.
+Use [Issues](https://github.com/styayur/suseng/issues) for redacted reproductions, including version, adapter and failed step. Run applicable checks for a PR and identify untested integrations. Keep databases, article snapshots and credentials out of commits. [Releases](https://github.com/styayur/suseng/releases) and the reliability guide distinguish implemented behavior from remaining work.
 
 ## License
 

@@ -53,10 +53,16 @@ jobs:
       - run: cargo build --locked --release --manifest-path src-tauri/Cargo.toml --bin workbench-agent
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # originally v4, v4.6.2
         with:
-          name: publishing-workbench-windows
+          name: suseng-windows
+          if-no-files-found: error
           path: |
-            src-tauri/target/release/publishing-workbench.exe
+            src-tauri/target/release/suseng.exe
             src-tauri/target/release/workbench-agent.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: suseng-web
+          path: dist/
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dependency-notices

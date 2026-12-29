@@ -58,6 +58,22 @@ def exercise(exe, base):
         assert call("article_context", asset_id=asset["asset_id"])["error"]["code"] == "not_found"
         assert call("approve", plan_id="x")["error"]["code"] == "denied"
         assert call("list_assets", root="/")["error"]["code"] == "invalid_arguments"
+        for lang in ("en","zh"):
+            (root / (lang+".md")).write_text(f"---\nstatus: draft\nidentifier: T-1\nlanguage: {lang}\n---\n[Missing](not-there.md)", encoding="utf8")
+        (root/"private.md").write_text("---\nstatus: private\nidentifier: T-1\nlanguage: fr\n---\nSECRET_CANARY",encoding="utf8")
+        listed=call("list_assets")["data"]
+        assert not any(a["path"]=="private.md" for a in listed)
+        english=next(a for a in listed if a["path"]=="en.md")
+        data=call("article_context",asset_id=english["asset_id"])["data"]
+        assert {ed["language"] for ed in data["editions"]}=={"zh","en"}
+        assert data["unresolved_local_links"]==["not-there.md"]
+        (root/"twice.md").write_bytes((root/"en.md").read_bytes())
+        assert len(call("article_context",asset_id=english["asset_id"])["data"]["duplicate_editions"])==1
+        proposal="---\nstatus: draft\ntitle: Demo\nslug: demo\ndate: 2026-12-01\ndescription: Test\ntags: []\nscheduledDate: 2028-02-29\n---\nDraft"
+        proposed=call("propose_changes",source_id="demo",path="drafts/posts/demo.md",version="new",body=proposal)
+        assert "scheduledDate" in proposed["data"]["diff"]
+        assert "error" in call("execute_plan",plan_id=proposed["data"]["plan_id"])
+        assert not (root/"drafts/posts/demo.md").exists()
         resource = rpc("resources/list", {})["resources"][0]
         assert rpc("resources/read", dict(uri=resource["uri"]))["contents"]
         assert rpc("prompts/get", dict(name="review_draft"))["messages"]

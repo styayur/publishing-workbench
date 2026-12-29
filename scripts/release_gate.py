@@ -6,7 +6,7 @@ import subprocess
 import time
 from pathlib import Path
 
-REPO = "styayur/publishing-workbench"
+REPO = "styayur/suseng"
 
 
 def api(path):
@@ -54,8 +54,8 @@ def verify(args):
     files = {p.name: p for p in args.assets.iterdir() if p.is_file()}
     expected = {"LICENSE", "LICENSE-CONTENT", "NOTICE", "THIRD_PARTY.md", "SHA256SUMS",
                 "PROVENANCE.txt", "third-party-licenses.json", "dependency-license-texts.zip",
-                "publishing-workbench.exe", "workbench-agent.exe",
-                f"publishing-workbench-{tag}-source.zip", f"publishing-workbench-{tag}-windows-x64.zip"}
+                "suseng.exe", "workbench-agent.exe",
+                f"suseng-{tag}-source.zip", f"suseng-{tag}-web.zip", f"suseng-{tag}-windows-x64.zip"}
     require(set(files) == expected == {a["name"] for a in draft["assets"]}, "Asset set mismatch")
     sums = {name: digest for digest, name in
             (line.split() for line in files["SHA256SUMS"].read_text().splitlines())}

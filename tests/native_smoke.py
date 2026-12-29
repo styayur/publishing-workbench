@@ -45,7 +45,7 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 with socket.socket() as s:
     s.bind(('127.0.0.1',0))
     debug_port=s.getsockname()[1]
-env={**os.environ,'WORKBENCH_DATA_DIR':str(PROFILE_DIR),'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS':f'--remote-debugging-port={debug_port} --remote-debugging-address=127.0.0.1'}
+env={**os.environ,'WEBVIEW2_USER_DATA_FOLDER':str(PROFILE_DIR/'webview'),'WORKBENCH_DATA_DIR':str(PROFILE_DIR),'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS':f'--remote-debugging-port={debug_port} --remote-debugging-address=127.0.0.1'}
 garden = PROFILE_DIR / 'synthetic-garden'
 source = garden / 'content'
 (source / 'published').mkdir(parents=True)
@@ -61,9 +61,11 @@ if engine:
     env["WORKBENCH_GARDEN_ENGINE"]=str(engine)
     env["WORKBENCH_GARDEN_NODE"]=shutil.which("node")
 binaries = Path(os.environ.get('WORKBENCH_TEST_BIN', ROOT/'src-tauri/target/release')).resolve()
-binary = PROFILE_DIR / 'app/bin/windows/release/publishing-workbench.exe'
+binary = PROFILE_DIR / 'app/bin/windows/release/suseng.exe'
 binary.parent.mkdir(parents=True)
-shutil.copy2(binaries/'publishing-workbench.exe',binary)
+shutil.copy2(binaries/'suseng.exe',binary)
+if (binaries/'WebView2Loader.dll').exists():
+    shutil.copy2(binaries/'WebView2Loader.dll',binary.parent)
 (source / 'drafts/posts').mkdir(parents=True)
 config = PROFILE_DIR / 'agent.json'
 sources={'demo':str(source)}
@@ -112,7 +114,9 @@ try:
         page.wait_for_load_state('networkidle')
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
-        expect(page.get_by_role('heading',name='Editor',exact=True)).to_be_visible()
+        page.get_by_label("菜单").click()
+        page.get_by_text("Editor · 高级编辑与导入").click()
+        expect(page.get_by_role('heading',name='Editor' ,exact=True)).to_be_visible()
         expect(page.frame_locator('iframe').get_by_role('heading', name='写作从这里开始')).to_be_visible()
         (ROOT/'test-results').mkdir(exist_ok=True)
         page.screenshot(path=str(ROOT/'test-results/atelier-editor.png'))
