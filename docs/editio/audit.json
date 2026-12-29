@@ -1,0 +1,19 @@
+{
+  "id": 1409472340,
+  "name": "styayur/suseng",
+  "tags": true,
+  "release_ids_assets": true,
+  "old_url": "styayur/suseng",
+  "new_url": "styayur/suseng",
+  "checks": "windows",
+  "workflows": [
+    ".github/workflows/architecture.yml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/glib-security.yml",
+    ".github/workflows/native-automerge.yml",
+    ".github/workflows/tauri-pair.yml",
+    "dynamic/dependabot/dependabot-updates",
+    "dynamic/github-code-scanning/codeql"
+  ],
+  "time": "2026-12-29T05:11:20.4190396Z"
+}
