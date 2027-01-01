@@ -18,6 +18,6 @@ Relevant reports include credential handling, local SQLite/journal recovery, pat
 
 ## Operating boundary
 
-The application is local-first. Remote writes occur only against explicitly configured adapters and require user action. Browser preview does not prove a remote publish succeeded. A timeout or missing receipt can mean the remote write occurred; use reconciliation rather than assuming rollback.
+The application is local-first. Remote writes occur only against explicitly configured adapters and require user action. Browser preview does not prove a remote publish succeeded. If a request times out or a receipt is missing, check the destination for the change and reconcile the result before retrying. The remote write may already have succeeded.
 
 No automatic rollback, exactly-once guarantee across arbitrary remote APIs, stable support SLA, or security email is claimed.
