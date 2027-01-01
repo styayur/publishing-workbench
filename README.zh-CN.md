@@ -27,7 +27,7 @@ npm ci
 npm run tauri -- dev
 ```
 
-运行 npm run build 后将 dist 作为静态站点托管在独立 HTTPS 来源或 localhost。开发服务器不安装离线外壳。凭据、SQLite、Git 和真实出版仅在桌面版可用。
+要使用网页版，请运行 `npm run build`，再将 `dist/` 托管在独立的 HTTPS 站点或 localhost。开发服务器不安装离线外壳。凭据、SQLite、Git 和真实出版仅在桌面版可用。
 
 ```sh
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -84,7 +84,7 @@ safe pre-remote failure → cancelled
 
 ## WordPress
 
-使用官方 `/wp-json/wp/v2` REST API 和 Application Password。测试 `/users/me`；transform Markdown→HTML；素材 POST `/media` 后替换 URL；按标签名称查询/创建 tags，分类通过 `metadata.categories` 数字 ID 数组映射；第一次 POST `/posts`，已有映射 POST `/posts/{id}`。createDraft/publish 决定 draft/publish 状态，显式 update 保留当前状态。记录 modified_gmt；回执不确定时查找 HTML 中 workbench job marker。避免同时用其他工具修改同篇文章，v0.2 尚未对 WP 提供 If-Match 强一致锁。
+使用官方 `/wp-json/wp/v2` REST API 和 Application Password。测试 `/users/me`；transform Markdown→HTML；素材 POST `/media` 后替换 URL；按标签名称查询/创建 tags，分类通过 `metadata.categories` 数字 ID 数组映射；第一次 POST `/posts`，已有映射 POST `/posts/{id}`。createDraft/publish 决定 draft/publish 状态，显式 update 保留当前状态。记录 modified_gmt；回执不确定时查找 HTML 中 workbench job marker。避免同时用其他工具修改同篇文章，WordPress 适配器没有使用 If-Match 防止并发覆盖。
 
 ## WeChat Official Account
 

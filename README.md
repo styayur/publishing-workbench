@@ -69,7 +69,7 @@ Git Content writes through a guarded local transaction and can optionally commit
 
 Before upgrading, stop the app and Agent and back up both together with your content checkouts. See the [upgrade and rollback guide](docs/release-v0.5.0.md).
 
-To develop from source, install Node.js 22+, stable Rust and Git. Windows also needs Microsoft C++ Build Tools and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for platform dependencies; only Windows native execution has been verified for this preview.
+To develop from source, install Node.js 22+, stable Rust and Git. Windows also needs Microsoft C++ Build Tools and WebView2 Runtime. See [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for platform dependencies; native execution has been verified only on Windows for v0.5.0.
 
 ```sh
 git clone https://github.com/styayur/suseng.git
@@ -78,7 +78,7 @@ npm ci
 npm run tauri -- dev
 ```
 
-Host the built dist directory on a dedicated HTTPS origin or localhost. The development server does not install the offline shell. Credentials, SQLite, Git and publishing require the desktop Rust process.
+For the web client, run `npm run build` and serve `dist/` on a dedicated HTTPS origin or localhost. The development server does not install the offline shell. Credentials, SQLite, Git and publishing require the desktop Rust process.
 
 ## Testing and platform support
 

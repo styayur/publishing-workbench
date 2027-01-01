@@ -7,12 +7,13 @@ The screenshot contains the native window and its rendered Markdown preview.
 It demonstrates preview, not a remote publication or successful deployment.
 No image compositing, UI replacement or AI generation was used.
 
-To repeat on Windows:
+To reproduce this historical screenshot on Windows, use a separate checkout of the [v0.2.1 source](https://github.com/styayur/suseng/tree/v0.2.1).
 
 1. Run `npm ci` and `npm run tauri -- build` from the repository root.
 2. In a PowerShell session, set `$env:WORKBENCH_DATA_DIR` to a new empty test
-   directory outside the repository. This isolates the screenshot session from
-   personal articles, extension credentials and publishing history.
+   directory outside the repository. This separates articles and publishing
+   history. The app still uses the Windows account’s credential store. Run the
+   test under a separate account without publishing credentials.
 3. Run `src-tauri/target/release/publishing-workbench.exe` from that session.
 4. Keep the built-in sample, open **Preview**, and wait for the Markdown heading
    and list to render. Do not configure a publishing target.
